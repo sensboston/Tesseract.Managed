@@ -47,9 +47,9 @@ public partial class MainView
             new NativeMenuItemSeparator(),
             export,
         };
-        if (!OperatingSystem.IsMacOS())
+        if (!OperatingSystem.IsMacOS() && !OperatingSystem.IsBrowser())
         {
-            // macOS has Quit in the application menu.
+            // macOS has Quit in the application menu; a page in the browser is closed with its tab.
             file.Add(new NativeMenuItemSeparator());
             file.Add(Item("Exit", null, () => { CloseHost(); return Task.CompletedTask; }));
         }

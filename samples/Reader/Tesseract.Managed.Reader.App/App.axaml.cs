@@ -17,6 +17,12 @@ public partial class App : Application
     /// <summary>Makes the main window of the desktop head around a <see cref="MainView"/>; set by the desktop program.</summary>
     public static Func<StartupOptions, Window>? CreateMainWindow { get; set; }
 
+    /// <summary>
+    /// Downloads models that are not there yet (browser: the best ones, on demand), reporting the progress as text; null on the
+    /// desktop, where the models are files next to the program.
+    /// </summary>
+    public static Func<bool, Action<string>, System.Threading.Tasks.Task>? FetchModels { get; set; }
+
     public override void Initialize() => AvaloniaXamlLoader.Load(this);
 
     public override void OnFrameworkInitializationCompleted()

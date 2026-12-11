@@ -71,6 +71,12 @@ public sealed class AppSettings
         }
     }
 
+    /// <summary>
+    /// Keeps the settings somewhere else than in a file: the browser has no file that lasts, so it sets this to its local
+    /// storage. Read gives the JSON text or null.
+    /// </summary>
+    public static (Func<string?> Read, Action<string> Write)? TextStore { get; set; }
+
     /// <summary>Reads the settings; a missing or damaged file gives the defaults. The folder next to the program is the default for the models.</summary>
     public static AppSettings Load(string? path = null)
     {
@@ -78,9 +84,10 @@ public sealed class AppSettings
         try
         {
             string file = path ?? FilePath;
-            if (File.Exists(file))
+            string? json = path == null && TextStore != null ? TextStore.Value.Read() : File.Exists(file) ? File.ReadAllText(file) : null;
+            if (json != null)
             {
-                settings = JsonSerializer.Deserialize(File.ReadAllText(file), SettingsJson.Default.AppSettings) ?? new AppSettings();
+                settings = JsonSerializer.Deserialize(json, SettingsJson.Default.AppSettings) ?? new AppSettings();
             }
         }
         catch (Exception e) when (e is IOException or JsonException or UnauthorizedAccessException)
@@ -108,9 +115,15 @@ public sealed class AppSettings
     {
         try
         {
+            string json = JsonSerializer.Serialize(this, SettingsJson.Default.AppSettings);
+            if (path == null && TextStore != null)
+            {
+                TextStore.Value.Write(json);
+                return;
+            }
             string file = path ?? FilePath;
             Directory.CreateDirectory(Path.GetDirectoryName(file)!);
-            File.WriteAllText(file, JsonSerializer.Serialize(this, SettingsJson.Default.AppSettings));
+            File.WriteAllText(file, json);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {

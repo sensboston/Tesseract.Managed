@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Free OCR - Tesseract.Managed Reader</title>
+  <meta name="description" content="Free OCR in your browser: scanned books (PDF, DjVu, images) to FB2, EPUB, DOCX or searchable PDF. Nothing is uploaded: the text is recognized on your computer." />
+  <link rel="icon" href="favicon.png" />
+  <style>
+    html, body { margin: 0; height: 100%; overflow: hidden; font-family: system-ui, sans-serif; }
+    #out { height: 100%; }
+    #loading { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; color: #333; }
+    #loading img { width: 96px; height: 96px; }
+    #loading small { color: #777; }
+  </style>
+</head>
+<body>
+  <div id="out">
+    <div id="loading">
+      <img src="favicon.png" alt="" />
+      <div id="loading-text">Loading Free OCR...</div>
+      <small>Everything runs in your browser; your files are not uploaded.</small>
+    </div>
+  </div>
+  <script type="module" src="./main.js"></script>
+</body>
+</html>

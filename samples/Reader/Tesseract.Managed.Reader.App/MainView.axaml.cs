@@ -214,6 +214,11 @@ public partial class MainView : UserControl, IDialogHost
                 return;
             }
             started_ = true;
+            // The desktop window puts the menu on itself; in the browser the page is the top level, so the view does it.
+            if (Host is not Window && Menu != null)
+            {
+                NativeMenu.SetMenu(Host, Menu);
+            }
             StartWarmUp();
             await StartAsync();
         };
@@ -400,7 +405,7 @@ public partial class MainView : UserControl, IDialogHost
                 FilePickerFileTypes.All,
             ],
         });
-        List<string> paths = files.Select(f => f.TryGetLocalPath()).OfType<string>().ToList();
+        List<string> paths = await LocalFiles.PathsAsync(files);
         if (paths.Count > 0)
         {
             await OpenAsync(paths);
@@ -410,17 +415,16 @@ public partial class MainView : UserControl, IDialogHost
     private async Task OpenFolderAsync()
     {
         var folders = await Storage.OpenFolderPickerAsync(new FolderPickerOpenOptions { Title = "Open a folder of page images" });
-        string? path = folders.Count > 0 ? folders[0].TryGetLocalPath() : null;
-        if (path != null)
+        List<string> paths = await LocalFiles.PathsAsync(folders);
+        if (paths.Count > 0)
         {
-            await OpenAsync(new[] { path });
+            await OpenAsync(paths);
         }
     }
 
     private async void OnDrop(object? sender, DragEventArgs e)
     {
-        List<string> paths = (e.DataTransfer.TryGetFiles() ?? Array.Empty<IStorageItem>())
-                             .Select(f => f.TryGetLocalPath()).OfType<string>().ToList();
+        List<string> paths = await LocalFiles.PathsAsync(e.DataTransfer.TryGetFiles() ?? Array.Empty<IStorageItem>());
         if (paths.Count > 0)
         {
             await OpenAsync(paths);
@@ -585,6 +589,22 @@ public partial class MainView : UserControl, IDialogHost
 
     // ---------------------------------------------------------------- languages and settings
 
+    // The browser downloads the best models when they are chosen; the fast ones come with the page.
+    private async Task PrepareModelsAsync()
+    {
+        if (App.FetchModels != null && settings_.UseBestModels)
+        {
+            try
+            {
+                await App.FetchModels(true, text => status_.Text = text);
+            }
+            catch (Exception e) when (e is not OperationCanceledException)
+            {
+                await ShowErrorAsync("Models", "The best models could not be downloaded: " + e.Message);
+            }
+        }
+    }
+
     private IReadOnlyList<string> InstalledLanguages()
     {
         string? folder = settings_.ResolveModelFolder();
@@ -605,6 +625,7 @@ public partial class MainView : UserControl, IDialogHost
     private async Task ShowSettingsAsync()
     {
         await ShowDialogAsync(new SettingsDialog(settings_));
+        await PrepareModelsAsync();
         UpdateHint();
         FillLanguageBox();
         UpdateLanguageText();
@@ -799,6 +820,7 @@ public partial class MainView : UserControl, IDialogHost
     private async Task<bool> RecognizeAllAsync(bool withPdf = false)
     {
         BookSession? book = book_;
+        await PrepareModelsAsync();
         string? folder = settings_.ResolveModelFolder();
         if (book == null)
         {
@@ -1102,10 +1124,13 @@ public partial class MainView : UserControl, IDialogHost
             DefaultExtension = ext.TrimStart('.'),
             FileTypeChoices = [new FilePickerFileType(ext.TrimStart('.').ToUpperInvariant()) { Patterns = ["*" + ext] }],
         });
-        string? path = file?.TryGetLocalPath();
-        if (path != null)
+        if (file != null)
         {
-            await SaveBookAsync(book, format, path, title);
+            string path = LocalFiles.TargetPath(file);
+            if (await SaveBookAsync(book, format, path, title))
+            {
+                await LocalFiles.DeliverAsync(file, path);
+            }
         }
     }
 
@@ -1125,10 +1150,13 @@ public partial class MainView : UserControl, IDialogHost
             DefaultExtension = "pdf",
             FileTypeChoices = [new FilePickerFileType("PDF") { Patterns = ["*.pdf"] }],
         });
-        string? path = file?.TryGetLocalPath();
-        if (path != null)
+        if (file != null)
         {
-            await SavePdfAsync(book, path);
+            string path = LocalFiles.TargetPath(file);
+            if (await SavePdfAsync(book, path))
+            {
+                await LocalFiles.DeliverAsync(file, path);
+            }
         }
     }
 

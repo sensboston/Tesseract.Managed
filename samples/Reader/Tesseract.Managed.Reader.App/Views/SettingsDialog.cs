@@ -52,14 +52,11 @@ public sealed class SettingsDialog : Dialog
         var cancel = new Button { Content = "Cancel", MinWidth = 80, IsCancel = true };
         cancel.Click += (_, _) => Close(false);
 
-        Content = new StackPanel
+        var panel = new StackPanel
         {
             Spacing = 10,
             Children =
             {
-                new TextBlock { Text = "Models (tessdata folder)", FontWeight = Avalonia.Media.FontWeight.SemiBold },
-                FolderRow(browse),
-                found_,
                 new TextBlock { Text = "Kind of models", FontWeight = Avalonia.Media.FontWeight.SemiBold, Margin = new Thickness(0, 6, 0, 0) },
                 fast_,
                 best_,
@@ -81,6 +78,14 @@ public sealed class SettingsDialog : Dialog
                 },
             },
         };
+        // In the browser the models come from the site (fast with the page, best when chosen), so there is no folder to choose.
+        if (!OperatingSystem.IsBrowser())
+        {
+            panel.Children.Insert(0, found_);
+            panel.Children.Insert(0, FolderRow(browse));
+            panel.Children.Insert(0, new TextBlock { Text = "Models (tessdata folder)", FontWeight = Avalonia.Media.FontWeight.SemiBold });
+        }
+        Content = panel;
         Refresh();
     }
 
@@ -95,11 +100,16 @@ public sealed class SettingsDialog : Dialog
     private void Refresh()
     {
         string dir = folder_.Text ?? "";
-        bool both = ModelFolder.HasBothKinds(dir);
+        bool both = OperatingSystem.IsBrowser() || ModelFolder.HasBothKinds(dir);
         fast_.IsEnabled = both;
         best_.IsEnabled = both;
         kindNote_.Text = both ? "" : "The folder has one kind of models only, so this choice does not apply. To choose, put the " +
                                      "folders tessdata_fast and tessdata_best into it.";
+        if (OperatingSystem.IsBrowser())
+        {
+            kindNote_.Text = "The best models of your languages are downloaded once when you choose them (about 15 MB each).";
+            return;
+        }
         string? models = ModelFolder.Resolve(dir, best_.IsChecked == true);
         if (models == null)
         {

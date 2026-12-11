@@ -54,6 +54,7 @@
     </Style>
   </UserControl.Styles>
 
+  <Panel>
   <DockPanel>
 
     <!-- The menu: on macOS it goes to the menu bar of the system, elsewhere NativeMenuBar shows it here. -->
@@ -178,4 +179,16 @@
     </DockPanel>
 
   </DockPanel>
+
+  <!-- The dialogs (About, Languages, Settings, messages) are panels over the view, not windows: the browser has one view. -->
+  <Border x:Name="DialogLayer" IsVisible="False" Background="#66000000">
+    <Border Background="{DynamicResource SystemControlBackgroundAltHighBrush}" CornerRadius="8" Padding="20,14,20,18"
+            HorizontalAlignment="Center" VerticalAlignment="Center" BoxShadow="0 6 24 0 #55000000">
+      <StackPanel Spacing="12">
+        <TextBlock x:Name="DialogTitle" FontSize="16" FontWeight="SemiBold" />
+        <ContentControl x:Name="DialogContent" />
+      </StackPanel>
+    </Border>
+  </Border>
+  </Panel>
 </UserControl>

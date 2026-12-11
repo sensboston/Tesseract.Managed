@@ -11,26 +11,21 @@ using Tesseract.Managed.Reader.Settings;
 namespace Tesseract.Managed.Reader.Views;
 
 /// <summary>The settings: where the models are, fast or best, and how many pages are recognized at the same time.</summary>
-public sealed class SettingsWindow : Window
+public sealed class SettingsDialog : Dialog
 {
     private readonly AppSettings settings_;
-    private readonly TextBox folder_ = new() { MinWidth = 380, PlaceholderText = "Folder with the .traineddata files" };
+    private readonly TextBox folder_ = new() { PlaceholderText = "Folder with the .traineddata files" };
     private readonly RadioButton fast_ = new() { Content = "Fast models (smaller, quicker)", GroupName = "kind" };
     private readonly RadioButton best_ = new() { Content = "Best models (slower, a little more accurate)", GroupName = "kind" };
     private readonly TextBlock kindNote_ = new() { Opacity = 0.7, TextWrapping = Avalonia.Media.TextWrapping.Wrap, MaxWidth = 480 };
     private readonly NumericUpDown threads_ = new() { Minimum = 0, Maximum = 256, Value = 0, FormatString = "0", Width = 140 };
     private readonly TextBlock found_ = new() { Opacity = 0.7, TextWrapping = Avalonia.Media.TextWrapping.Wrap, MaxWidth = 480 };
 
-    public SettingsWindow(AppSettings settings)
+    public SettingsDialog(AppSettings settings)
     {
         settings_ = settings;
         Title = "Settings";
         Width = 560;
-        SizeToContent = SizeToContent.Height;
-        CanResize = false;
-        CanMinimize = false;
-        CanMaximize = false;
-        WindowStartupLocation = WindowStartupLocation.CenterOwner;
 
         folder_.Text = settings.TessdataDir;
         (settings.UseBestModels ? best_ : fast_).IsChecked = true;
@@ -40,7 +35,12 @@ public sealed class SettingsWindow : Window
         var browse = new Button { Content = "Browse..." };
         browse.Click += async (_, _) =>
         {
-            var folders = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions { Title = "Folder with the models" });
+            var storage = TopLevel.GetTopLevel(this)?.StorageProvider;
+            if (storage == null || !storage.CanPickFolder)
+            {
+                return;
+            }
+            var folders = await storage.OpenFolderPickerAsync(new FolderPickerOpenOptions { Title = "Folder with the models" });
             string? path = folders.Count > 0 ? folders[0].TryGetLocalPath() : null;
             if (path != null)
             {
@@ -54,12 +54,11 @@ public sealed class SettingsWindow : Window
 
         Content = new StackPanel
         {
-            Margin = new Thickness(16),
             Spacing = 10,
             Children =
             {
                 new TextBlock { Text = "Models (tessdata folder)", FontWeight = Avalonia.Media.FontWeight.SemiBold },
-                new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { folder_, browse } },
+                FolderRow(browse),
                 found_,
                 new TextBlock { Text = "Kind of models", FontWeight = Avalonia.Media.FontWeight.SemiBold, Margin = new Thickness(0, 6, 0, 0) },
                 fast_,
@@ -83,6 +82,14 @@ public sealed class SettingsWindow : Window
             },
         };
         Refresh();
+    }
+
+    // The folder box takes the width that the Browse button leaves.
+    private DockPanel FolderRow(Button browse)
+    {
+        browse.Margin = new Thickness(8, 0, 0, 0);
+        DockPanel.SetDock(browse, Dock.Right);
+        return new DockPanel { Children = { browse, folder_ } };
     }
 
     private void Refresh()

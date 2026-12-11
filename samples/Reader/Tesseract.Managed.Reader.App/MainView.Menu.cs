@@ -13,7 +13,7 @@ using Tesseract.Managed.Reader.Views;
 namespace Tesseract.Managed.Reader;
 
 // The menu of the main window. It is a NativeMenu: macOS shows it in the menu bar of the system, Windows and Linux in the
-// window (the NativeMenuBar of MainWindow.axaml). The shortcuts use Cmd on macOS and Ctrl elsewhere. The menu bar of macOS
+// window (the NativeMenuBar of MainView.axaml). The shortcuts use Cmd on macOS and Ctrl elsewhere. The menu bar of macOS
 // handles the shortcuts itself; NativeMenuBar only shows them, so elsewhere each one is also a key binding of the window.
 public partial class MainView
 {
@@ -174,7 +174,7 @@ public partial class MainView
                       $"Leptonica.Managed {VersionOf(typeof(Leptonica.Pix).Assembly)}\n" +
                       $"{RuntimeInformation.FrameworkDescription}, {RuntimeInformation.OSDescription} {RuntimeInformation.ProcessArchitecture}";
         using var icon = AssetLoader.Open(new Uri("avares://Tesseract.Managed.Reader.App/Assets/icon.png"));
-        await MessageWindow.Show(Owner, "About", text, new Bitmap(icon));
+        await MessageDialog.Show(this, "About", text, new Bitmap(icon));
     }
 
     private void OpenUrl(string url)

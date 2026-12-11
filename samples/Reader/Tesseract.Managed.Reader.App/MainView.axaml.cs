@@ -24,7 +24,7 @@ using Tesseract.Managed.Reader.Views;
 
 namespace Tesseract.Managed.Reader;
 
-public partial class MainView : UserControl
+public partial class MainView : UserControl, IDialogHost
 {
     private const string TessdataFastUrl = "https://github.com/tesseract-ocr/tessdata_fast";
 
@@ -47,7 +47,7 @@ public partial class MainView : UserControl
     // The languages in use for this book, for example "rus+eng", and how they were chosen.
     private string languages_ = "";
 
-    // The named controls of MainWindow.axaml, looked up by name like in the Explorer sample of Leptonica.Managed.
+    // The named controls of MainView.axaml, looked up by name like in the Explorer sample of Leptonica.Managed.
     private readonly Button openButton_, openFolderButton_, recognizeButton_, settingsButton_, exportButton_;
     private readonly ComboBox languageBox_;
     private readonly Button cancelButton_, zoomInButton_, zoomOutButton_, fitButton_;
@@ -73,8 +73,27 @@ public partial class MainView : UserControl
 
     private IStorageProvider Storage => Host.StorageProvider;
 
-    // The owner of the dialogs.
-    private Window Owner => (Window)Host;
+    // The dialog layer of MainView.axaml: a shade over the view with one dialog in a card.
+    private readonly Border dialogLayer_;
+    private readonly TextBlock dialogTitle_;
+    private readonly ContentControl dialogContent_;
+
+    /// <summary>Shows a dialog over the view and waits until it is closed.</summary>
+    public async Task<object?> ShowDialogAsync(Dialog dialog)
+    {
+        dialogTitle_.Text = dialog.Title;
+        dialogContent_.Content = dialog;
+        dialogLayer_.IsVisible = true;
+        try
+        {
+            return await dialog.Result;
+        }
+        finally
+        {
+            dialogLayer_.IsVisible = false;
+            dialogContent_.Content = null;
+        }
+    }
 
     private void SetHostTitle(string title)
     {
@@ -132,6 +151,9 @@ public partial class MainView : UserControl
         Get<Border>("PageBar").PointerPressed += (_, e) => e.Handled = true;
         viewPanel_ = Get<Panel>("ViewPanel");
         pageGrid_ = Get<Grid>("PageGrid");
+        dialogLayer_ = Get<Border>("DialogLayer");
+        dialogTitle_ = Get<TextBlock>("DialogTitle");
+        dialogContent_ = Get<ContentControl>("DialogContent");
 
         if (options.TessdataDir != null)
         {
@@ -259,19 +281,16 @@ public partial class MainView : UserControl
         if (options_.Screenshot != null)
         {
             await Task.Delay(1500);
-            Window shown = Owner;
+            Dialog? shown = null;
             if (options_.Dialog != null)
             {
-                shown = options_.Dialog == "settings" ? new SettingsWindow(settings_)
-                                                      : new LanguagesWindow(settings_, InstalledLanguages(), DetectedText());
-                shown.Show(Owner);
+                shown = options_.Dialog == "settings" ? new SettingsDialog(settings_)
+                                                      : new LanguagesDialog(settings_, InstalledLanguages(), DetectedText());
+                _ = ShowDialogAsync(shown);
                 await Task.Delay(1000);
             }
-            SaveScreenshot(shown, options_.Screenshot);
-            if (shown != Owner)
-            {
-                shown.Close();
-            }
+            SaveScreenshot(Host, options_.Screenshot);
+            shown?.Close();
         }
         if (options_.Log != null)
         {
@@ -321,7 +340,7 @@ public partial class MainView : UserControl
             failed_ = true;
             return;
         }
-        await MessageWindow.Show(Owner, title, message);
+        await MessageDialog.Show(this, title, message);
     }
 
     // Writes the recognized book to a file; the format follows the extension.
@@ -556,7 +575,7 @@ public partial class MainView : UserControl
         }
     }
 
-    private static void SaveScreenshot(Window window, string path)
+    private static void SaveScreenshot(TopLevel window, string path)
     {
         var size = new PixelSize((int)window.Bounds.Width, (int)window.Bounds.Height);
         using var bitmap = new RenderTargetBitmap(size, new Vector(96, 96));
@@ -574,8 +593,7 @@ public partial class MainView : UserControl
 
     private async Task ChooseLanguagesAsync()
     {
-        var window = new LanguagesWindow(settings_, InstalledLanguages(), DetectedText());
-        if (await window.ShowDialog<bool>(Owner))
+        if (await ShowDialogAsync(new LanguagesDialog(settings_, InstalledLanguages(), DetectedText())) is true)
         {
             languages_ = "";
         }
@@ -586,8 +604,7 @@ public partial class MainView : UserControl
 
     private async Task ShowSettingsAsync()
     {
-        var window = new SettingsWindow(settings_);
-        await window.ShowDialog<bool>(Owner);
+        await ShowDialogAsync(new SettingsDialog(settings_));
         UpdateHint();
         FillLanguageBox();
         UpdateLanguageText();
@@ -728,7 +745,7 @@ public partial class MainView : UserControl
         }
         while (true)
         {
-            switch (await MessageWindow.Choose(Owner, title, text, "Open Settings", "Download Page", "Cancel"))
+            switch (await MessageDialog.Choose(this, title, text, "Open Settings", "Download Page", "Cancel"))
             {
                 case 0:
                     await ShowSettingsAsync();
@@ -1072,7 +1089,7 @@ public partial class MainView : UserControl
             List<OcrPage> results = book.Results.OrderBy(r => r.Key).Select(r => r.Value).ToList();
             bookTitle_ = await Task.Run(() => TitleFinder.Find(results)) ?? defaultTitle_;
         }
-        string? asked = await MessageWindow.AskText(Owner, "Export", "Title of the book", bookTitle_);
+        string? asked = await MessageDialog.AskText(this, "Export", "Title of the book", bookTitle_);
         if (asked == null)
         {
             return;

@@ -14,7 +14,7 @@ namespace Tesseract.Managed.Reader.Views;
 /// languages the automatic choice picks from (all installed if none is ticked) or the languages to use as they are, in the
 /// order they were ticked: the first one is the main language of the text.
 /// </summary>
-public sealed class LanguagesWindow : Window
+public sealed class LanguagesDialog : Dialog
 {
     private readonly AppSettings settings_;
     private readonly List<CheckBox> boxes_ = new();
@@ -22,13 +22,12 @@ public sealed class LanguagesWindow : Window
     private readonly RadioButton auto_ = new() { GroupName = "mode" };
     private readonly RadioButton manual_ = new() { GroupName = "mode" };
 
-    public LanguagesWindow(AppSettings settings, IReadOnlyList<string> installed, string detected)
+    public LanguagesDialog(AppSettings settings, IReadOnlyList<string> installed, string detected)
     {
         settings_ = settings;
         Title = "Languages";
         Width = 440;
-        Height = 560;
-        WindowStartupLocation = WindowStartupLocation.CenterOwner;
+        Height = 520;
 
         ticked_ = (settings.AutoLanguage ? settings.ExpectedLanguages : settings.ManualLanguages).Where(installed.Contains).ToList();
         var list = new StackPanel { Spacing = 2, Margin = new Thickness(4) };
@@ -92,7 +91,7 @@ public sealed class LanguagesWindow : Window
             top.Children.Add(new TextBlock { Text = "Detected for this book: " + detected, Opacity = 0.7 });
         }
         top.Children.Add(filter);
-        var root = new DockPanel { Margin = new Thickness(16), LastChildFill = true };
+        var root = new DockPanel { LastChildFill = true };
         DockPanel.SetDock(top, Dock.Top);
         DockPanel.SetDock(buttons, Dock.Bottom);
         root.Children.Add(top);

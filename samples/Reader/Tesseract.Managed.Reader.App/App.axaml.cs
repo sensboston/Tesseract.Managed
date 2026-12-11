@@ -1,4 +1,6 @@
+using System;
 using Avalonia;
+using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
 
@@ -12,13 +14,21 @@ public partial class App : Application
     /// <summary>The exit code of the process: 1 when a batch run failed.</summary>
     public static int ExitCode { get; set; }
 
+    /// <summary>Makes the main window of the desktop head around a <see cref="MainView"/>; set by the desktop program.</summary>
+    public static Func<StartupOptions, Window>? CreateMainWindow { get; set; }
+
     public override void Initialize() => AvaloniaXamlLoader.Load(this);
 
     public override void OnFrameworkInitializationCompleted()
     {
-        if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
+        if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop && CreateMainWindow != null)
         {
-            desktop.MainWindow = new MainWindow(Options);
+            desktop.MainWindow = CreateMainWindow(Options);
+        }
+        else if (ApplicationLifetime is ISingleViewApplicationLifetime single)
+        {
+            // The browser: the view is the whole page.
+            single.MainView = new MainView(Options);
         }
         base.OnFrameworkInitializationCompleted();
     }

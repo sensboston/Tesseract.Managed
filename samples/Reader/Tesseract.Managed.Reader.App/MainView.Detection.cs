@@ -15,7 +15,7 @@ namespace Tesseract.Managed.Reader;
 
 // The language of the book is found in the background as soon as the book is open (and again when the languages or the models
 // change), so that Recognize finds it ready instead of making the user wait for it. It also warms up the engine.
-public partial class MainWindow
+public partial class MainView
 {
     // The most pages the detection may read before it has the samples it needs.
     private const int DetectionPages = 8;
@@ -108,7 +108,7 @@ public partial class MainWindow
             try
             {
                 byte[] png;
-                using (var stream = AssetLoader.Open(new Uri("avares://tesseract-reader/Assets/warmup.png")))
+                using (var stream = AssetLoader.Open(new Uri("avares://Tesseract.Managed.Reader.App/Assets/warmup.png")))
                 using (var memory = new System.IO.MemoryStream())
                 {
                     stream.CopyTo(memory);

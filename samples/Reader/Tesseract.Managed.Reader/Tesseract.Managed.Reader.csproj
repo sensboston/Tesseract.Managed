@@ -41,13 +41,11 @@
     <AvaloniaResource Include="Assets\warmup.png" />
   </ItemGroup>
 
-  <!-- ReaderFromPackages=true takes Tesseract.Managed and the models from the NuGet packages (Tesseract.Managed with
-       English fast, Tesseract.Managed.Models.Set.US.Short with English best and Russian and Spanish fast and best), as an
-       application outside this repository would; the models are copied to tessdata/fast and tessdata/best next to the
-       program. Otherwise the library is the project of this repository; ReaderModels=DIR (a folder with eng.traineddata
-       and rus.traineddata) copies those two models to tessdata next to the program. -->
+  <!-- The Reader takes Tesseract.Managed and its models from the NuGet packages, as any application would: Tesseract.Managed
+       (English fast) and Tesseract.Managed.Models.Set.US.Short (English best, Russian and Spanish fast and best), copied to
+       tessdata/fast and tessdata/best next to the program. ReaderFromPackages=false builds against the library project of
+       this repository instead (for work on the library); ReaderModels=DIR then copies eng and rus from DIR to tessdata. -->
   <PropertyGroup>
-    <ReaderFromPackages Condition="'$(ReaderFromPackages)' == ''">false</ReaderFromPackages>
     <TesseractModels>both</TesseractModels>
   </PropertyGroup>
   <ItemGroup Condition="'$(ReaderFromPackages)' == 'true'">

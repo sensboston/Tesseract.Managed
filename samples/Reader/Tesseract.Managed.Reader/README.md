@@ -29,9 +29,10 @@ dotnet run --project samples/Reader/Tesseract.Managed.Reader -- book.pdf
   page is about a megabyte, so the engine makes it only for this export: pages that are not recognized yet, or were recognized
   without it, are recognized now (with Cancel as usual), and the PDF pages are dropped from memory after the file is written.
 
-The app does not ship models and does not download anything. On the first start, when no models are found, it says where to get
-`tessdata_fast` ([github.com/tesseract-ocr/tessdata_fast](https://github.com/tesseract-ocr/tessdata_fast)); the portable builds
-(below) have `eng` and `rus` in `tessdata` next to the program, and the app finds them there.
+The app comes with English, Russian and Spanish, fast and best (from the NuGet model packages, in `tessdata/fast` and
+`tessdata/best` next to the program) and downloads nothing by itself. Other languages: put their `.traineddata` files into a
+folder and choose it in Settings ([tessdata_fast](https://github.com/tesseract-ocr/tessdata_fast),
+[tessdata_best](https://github.com/tesseract-ocr/tessdata_best)).
 
 ## DjVu
 
@@ -49,7 +50,7 @@ if they are on the PATH, and otherwise shows a message that says where to get th
 ## Portable builds
 
 `tools/publish-reader.sh` publishes self-contained folders for win-x64, linux-x64 and osx-arm64 into `artifacts/reader/<rid>/`
-with `eng` and `rus` (tessdata_fast) in `tessdata/` next to the executable (`MODELS=...` sets another source folder).
+with the models of the packages (English, Russian and Spanish, fast and best) in `tessdata/` next to the executable.
 `TRIM=true` trims the .NET framework (partial trim mode, about 70 MB less); the libraries of the app are left whole.
 The folder contains the native libraries of Avalonia (Skia, HarfBuzz) and nothing else native.
 

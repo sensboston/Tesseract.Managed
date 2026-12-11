@@ -1,0 +1,8 @@
+<Project>
+  <Import Project="$([MSBuild]::GetPathOfFileAbove('Directory.Build.props', '$(MSBuildThisFileDirectory)../'))" />
+
+  <!-- The Reader projects take Tesseract.Managed from the NuGet package; false builds them against the library project. -->
+  <PropertyGroup>
+    <ReaderFromPackages Condition="'$(ReaderFromPackages)' == ''">true</ReaderFromPackages>
+  </PropertyGroup>
+</Project>

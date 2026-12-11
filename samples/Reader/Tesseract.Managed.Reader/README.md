@@ -1,0 +1,103 @@
+# Tesseract.Managed Reader (the application)
+
+A desktop sample (Avalonia 12, net10.0; Windows, Linux, macOS) that turns a scanned book into an FB2, EPUB, DOCX, searchable PDF or plain text file.
+It uses the public API of the library only (`OcrModel`, `OcrEnginePool`, the `OcrPage` tree), Leptonica.Managed for images
+and the Document library of the sample (`../Tesseract.Managed.Reader.Document`) for the language detection, the builder and
+the exporters.
+
+```
+dotnet run --project samples/Reader/Tesseract.Managed.Reader
+dotnet run --project samples/Reader/Tesseract.Managed.Reader -- book.pdf
+```
+
+## What it does
+
+- **Open**: a PDF (the page images are taken out with PdfPig: JPEG, Flate, CCITT, JBIG2), a DjVu file, a folder of images
+  (png, jpg, tif, bmp ..., natural order: page2 before page10), or some image files. Drag and drop works too.
+- **Pages**: thumbnails on the left, the page in the middle with the blocks that the layout analysis found (text blue, pictures
+  green, tables orange; wheel zooms, drag moves, double click shows the whole page), the recognized text on the right.
+- **Recognize all**: pages are recognized in the background by the engines of an `OcrEnginePool`, with progress per page and a
+  Cancel button. The window stays responsive. Results are kept per page. Page images are read from the source when they are
+  needed, so a book of hundreds of pages does not sit in memory.
+- **Languages**: tick the languages the text may contain (the list is the installed models, remembered between sessions).
+  "Auto" detects the language among the ticked ones (among all installed if none is ticked); the chosen set is shown next to the
+  button and goes to the engine, for example `rus+eng`. Without Auto the ticked set is used as it is.
+- **Settings**: the tessdata folder (a folder with `.traineddata` files, or with `tessdata_fast` and `tessdata_best` inside:
+  then fast or best can be chosen), and the number of pages recognized at the same time.
+- **Export**: FB2, EPUB or DOCX. The title is the file name until the user edits it; if it is not edited, the first heading of the
+  book is used. "Searchable PDF" writes the page images with the recognized text under them, all pages in one file. The PDF of a
+  page is about a megabyte, so the engine makes it only for this export: pages that are not recognized yet, or were recognized
+  without it, are recognized now (with Cancel as usual), and the PDF pages are dropped from memory after the file is written.
+
+The app does not ship models and does not download anything. On the first start, when no models are found, it says where to get
+`tessdata_fast` ([github.com/tesseract-ocr/tessdata_fast](https://github.com/tesseract-ocr/tessdata_fast)); the portable builds
+(below) have `eng` and `rus` in `tessdata` next to the program, and the app finds them there.
+
+## DjVu
+
+A managed decoder was looked for first. Findings (2026-12-08):
+
+| Library | License | Result |
+|---|---|---|
+| OfficeIMO.DjVu 3.6.2 (NuGet) | MIT | pure managed, net8 and net10, no native code. Used. Reads the DjVu3 specification (71 pages, shared JB2 dictionary) and the DjVu primers (IW44 photos, JB2 text) and renders them to RGBA at the page dpi. |
+| DjvuNet | MIT | not on NuGet; the version built from source failed on a file with a shared JB2 dictionary. Not used. |
+| DjvuSharp, DjvuNet.DjvuLibre | GPL (wrap DjVuLibre) | native code and GPL. Not usable. |
+
+OfficeIMO.DjVu is a young library. When it cannot read a file or a page, the app uses the DjVuLibre tools `ddjvu` and `djvused`
+if they are on the PATH, and otherwise shows a message that says where to get them. No native binary is bundled.
+
+## Portable builds
+
+`tools/publish-reader.sh` publishes self-contained folders for win-x64, linux-x64 and osx-arm64 into `artifacts/reader/<rid>/`
+with `eng` and `rus` (tessdata_fast) in `tessdata/` next to the executable (`MODELS=...` sets another source folder).
+`TRIM=true` trims the .NET framework (partial trim mode, about 70 MB less); the libraries of the app are left whole.
+The folder contains the native libraries of Avalonia (Skia, HarfBuzz) and nothing else native.
+
+Each platform also gets an archive in `artifacts/reader/`: `tesseract-reader-win-x64.zip` (when `zip` is installed) and
+`tesseract-reader-<rid>.tar.gz` for Linux and macOS. The tar.gz is made by GNU tar with explicit modes, so it is right when the
+script runs on Windows too (where files have no Unix mode): directories and the program `tesseract-reader` are 755, all other
+files 644, owner 0. Unpack with `tar xzf` and start `./tesseract-reader`. The builds can be made from any OS: a cross publish
+needs only the runtime packs from NuGet, not the target system.
+
+## Command line (batch runs and automatic checks)
+
+```
+tesseract-reader <folder | file.pdf | file.djvu | images...> --languages rus+eng --recognize     --export book.txt --export book.pdf --log run.log --exit
+```
+
+Options: `--tessdata DIR` (the models for this run), `--languages rus+eng`, `--auto eng+rus` (detect among these, or `all`),
+`--recognize`, `--export FILE` (`.fb2`, `.epub`, `.docx`, `.pdf` or `.txt`; can be given several times, the book is recognized
+once), `--log FILE`, `--page N`, `--screenshot FILE.png` (a picture of the window after the other steps),
+`--dialog settings|languages` (the screenshot shows that window) and `--exit`. See `StartupOptions.cs`.
+
+With `--exit` and `--recognize` or `--export` the run is a batch, so it can be timed from outside like a console converter:
+
+- An export starts the recognition by itself. The pages are recognized by the normal worker pool, one engine per processor
+  (the Threads setting, 0 = all cores). The searchable PDF is made during the recognition, not in a second pass.
+- No dialogs: errors (no models, a language that is not installed, a page that cannot be read, a file that cannot be written)
+  go to stderr. The exit code is 0 when everything was done and 1 when anything failed; nothing is exported when a page failed.
+  A window still opens, because Avalonia needs one, and closes at the end.
+- `.txt`: the text of the pages as the engine gives it (UTF-8, no BOM, one line feed after each page), the pages separated by a
+  form feed character (U+000C). `.pdf` is the same file as "Save as searchable PDF" in the app.
+- `--log FILE` writes the timings, one line each: `open`, `models`, `recognition` (total, pages, threads), `page N` (read and
+  recognize, seconds), `export <format>`, `total` and `result: ok|failed`. For example (4 pages, rus+eng, 8 threads):
+
+```
+open: 0.062 s, 4 pages
+models (rus+eng): 0.224 s
+recognition: 8.154 s, 4 pages, 8 threads
+page 1: 7.792 s
+export txt: 0.017 s (out.txt)
+export pdf: 0.890 s (out.pdf)
+total: 9.375 s
+result: ok
+```
+
+## Licenses of the packages
+
+Avalonia (MIT), PdfPig (Apache-2.0), OfficeIMO.DjVu and OfficeIMO.Core (MIT), Leptonica.Managed (BSD-2). The Document library
+adds DocumentFormat.OpenXml (MIT) and Lingua (Apache-2.0).
+
+## Not done
+
+Scanners, editing the text, rendering PDF pages that have no image (the app says so).

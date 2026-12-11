@@ -1,0 +1,25 @@
+Tesseract.Managed - third-party notices
+
+Tesseract.Managed is a C# translation of Tesseract OCR and is licensed under the Apache License 2.0 (see LICENSE).
+
+1. Tesseract OCR 5.5.5
+   https://github.com/tesseract-ocr/tesseract
+   Copyright (c) Tesseract authors (Google, Hewlett-Packard and contributors).
+   Apache License 2.0. Every source file names the upstream file it is translated from (see UPSTREAM.md).
+
+2. Leptonica (through the package Leptonica.Managed)
+   http://www.leptonica.org - Copyright (c) Dan Bloomberg and contributors. BSD 2-Clause license.
+
+3. Arm optimized-routines: expf, exp2f data and logf
+   https://github.com/ARM-software/optimized-routines
+   Copyright (c) Arm Limited. MIT license; the full texts are in licenses/Arm-expf-MIT.txt and
+   licenses/Arm-logf-MIT.txt (in the package: licenses/).
+
+4. CORE-MATH (correctly rounded math functions used to match the C library results)
+   https://core-math.gitlabpages.inria.fr - MIT license; the full text is in licenses/CORE-MATH-MIT.txt
+   (in the package: licenses/).
+
+5. Models (tessdata_fast, tessdata_best)
+   https://github.com/tesseract-ocr/tessdata_fast, https://github.com/tesseract-ocr/tessdata_best
+   Copyright (c) Tesseract authors. Apache License 2.0. The English fast model is part of the Tesseract.Managed package;
+   the other models are in the packages Tesseract.Managed.Models.*, or downloaded by OcrModelStore.

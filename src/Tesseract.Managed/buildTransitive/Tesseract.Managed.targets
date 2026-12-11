@@ -1,0 +1,32 @@
+<Project>
+
+  <!-- English of tessdata_fast is part of the package: it is copied to tessdata/fast next to the application, where
+       OcrModelStore finds it without the network. Not copied with TesseractModels=best (only the best models are wanted)
+       or TesseractEnglishModel=false. The language packages Tesseract.Managed.Models.<code> add more languages. -->
+  <ItemGroup Condition="'$(TesseractEnglishModel)' != 'false' And '$(TesseractModels)' != 'best'">
+    <Content Include="$(MSBuildThisFileDirectory)../tessdata/fast/eng.traineddata"
+             Link="tessdata/fast/eng.traineddata"
+             CopyToOutputDirectory="PreserveNewest"
+             CopyToPublishDirectory="PreserveNewest"
+             Visible="false" />
+  </ItemGroup>
+
+  <!-- Static PGO profile for NativeAOT consumers. A NativeAOT app has no dynamic PGO, and without a profile the OCR code
+       runs about 1.5x slower than in a JIT process. The profile (tesseract.mibc, made from
+       a trace of the JIT build) is read by ILC through the MibcFile item. It is keyed by method and IL offset: a method that
+       differs from the profiled one is skipped, so a profile from another version is safe, it only gives less.
+       Applies only to a publish with PublishAot. Opt out with -p:TesseractAotProfile=none, use your own with
+       -p:TesseractAotProfile=<path of a .mibc>. IlcPgoOptimize makes ILC act on the profile data (hot and cold splitting,
+       inlining by weight) for the whole app. -->
+  <PropertyGroup Condition="'$(PublishAot)' == 'true' and '$(TesseractAotProfile)' == ''">
+    <TesseractAotProfile>$(MSBuildThisFileDirectory)tesseract.mibc</TesseractAotProfile>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(PublishAot)' == 'true' and '$(TesseractAotProfile)' != '' and '$(TesseractAotProfile)' != 'none'">
+    <IlcPgoOptimize>true</IlcPgoOptimize>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(PublishAot)' == 'true' and '$(TesseractAotProfile)' != '' and '$(TesseractAotProfile)' != 'none' and Exists('$(TesseractAotProfile)')">
+    <MibcFile Include="$(TesseractAotProfile)" />
+  </ItemGroup>
+
+</Project>

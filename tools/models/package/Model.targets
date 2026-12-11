@@ -1,0 +1,31 @@
+<Project>
+
+  <!-- A language package of Tesseract.Managed: copies its models to tessdata/fast and tessdata/best in the output and in the
+       publish folder of the application, where OcrModelStore looks for them (AppContext.BaseDirectory/tessdata/<variant>).
+       TesseractModels chooses what is copied: fast (the default), best or both. -->
+  <PropertyGroup>
+    <TesseractModels Condition="'$(TesseractModels)' == ''">fast</TesseractModels>
+  </PropertyGroup>
+
+  <ItemGroup Condition="'$(TesseractModels)' == 'fast' Or '$(TesseractModels)' == 'both'">
+    <Content Include="$(MSBuildThisFileDirectory)../tessdata/fast/*.traineddata"
+             Link="tessdata/fast/%(Filename)%(Extension)"
+             CopyToOutputDirectory="PreserveNewest"
+             CopyToPublishDirectory="PreserveNewest"
+             Visible="false" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(TesseractModels)' == 'best' Or '$(TesseractModels)' == 'both'">
+    <Content Include="$(MSBuildThisFileDirectory)../tessdata/best/*.traineddata"
+             Link="tessdata/best/%(Filename)%(Extension)"
+             CopyToOutputDirectory="PreserveNewest"
+             CopyToPublishDirectory="PreserveNewest"
+             Visible="false" />
+  </ItemGroup>
+
+  <Target Name="TesseractCheckModelsProperty" BeforeTargets="Build">
+    <Error Condition="'$(TesseractModels)' != 'fast' And '$(TesseractModels)' != 'best' And '$(TesseractModels)' != 'both'"
+           Text="TesseractModels must be fast, best or both, not '$(TesseractModels)'." />
+  </Target>
+
+</Project>

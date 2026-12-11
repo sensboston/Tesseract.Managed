@@ -1,0 +1,593 @@
+#nullable enable
+abstract Tesseract.TessResultRenderer.AddImageHandler(Tesseract.TessBaseApi! api) -> bool
+const Tesseract.CCMain.ResultIterator.kComplexWord = -3 -> int
+const Tesseract.CCMain.ResultIterator.kMinorRunEnd = -2 -> int
+const Tesseract.CCMain.ResultIterator.kMinorRunStart = -1 -> int
+const Tesseract.UpstreamInfo.Commit = "4292f6890aa86ef64eba32090358f40f69dd6d28" -> string!
+const Tesseract.UpstreamInfo.Version = "5.5.5" -> string!
+override Tesseract.CCMain.ResultIterator.Begin() -> void
+override Tesseract.CCMain.ResultIterator.IsAtBeginningOf(Tesseract.CCMain.PageIteratorLevel level) -> bool
+override Tesseract.CCMain.ResultIterator.IsAtFinalElement(Tesseract.CCMain.PageIteratorLevel level, Tesseract.CCMain.PageIteratorLevel element) -> bool
+override Tesseract.CCMain.ResultIterator.Next(Tesseract.CCMain.PageIteratorLevel level) -> bool
+static Tesseract.CCMain.ResultIterator.CalculateTextlineOrder(bool paragraph_is_ltr, System.Collections.Generic.List<Tesseract.CCUtil.StrongScriptDirection>! word_dirs, System.Collections.Generic.List<int>! reading_order) -> void
+static Tesseract.CCMain.ResultIterator.StartOfParagraph(Tesseract.CCMain.LTRResultIterator! resit) -> Tesseract.CCMain.ResultIterator!
+static Tesseract.OcrModel.Load(byte[]! traineddata, string! language) -> Tesseract.OcrModel!
+static Tesseract.OcrModel.Load(string! tessdataDir, params string![]! languages) -> Tesseract.OcrModel!
+static Tesseract.OcrModel.Load(System.IO.Stream! traineddata, string! language) -> Tesseract.OcrModel!
+static Tesseract.TessBaseApi.ClearPersistentCache() -> void
+static Tesseract.TessBaseApi.Version() -> string!
+static Tesseract.TessModel.Load(byte[]! data, string! language = "eng", Tesseract.OcrEngineMode oem = Tesseract.OcrEngineMode.OEM_LSTM_ONLY, string? dotproduct = null) -> Tesseract.TessModel!
+static Tesseract.TessModel.Load(string? datapath, string? language, Tesseract.OcrEngineMode oem = Tesseract.OcrEngineMode.OEM_LSTM_ONLY, string? dotproduct = null) -> Tesseract.TessModel!
+static Tesseract.TessModel.Load(System.IO.Stream! stream, string! language = "eng", Tesseract.OcrEngineMode oem = Tesseract.OcrEngineMode.OEM_LSTM_ONLY, string? dotproduct = null) -> Tesseract.TessModel!
+Tesseract.BaseApiComponent
+Tesseract.BaseApiComponent.BaseApiComponent() -> void
+Tesseract.BaseApiComponent.BaseApiComponent(int Left, int Top, int Right, int Bottom, Leptonica.Pix? Image, int BlockId, int ParagraphId) -> void
+Tesseract.BaseApiComponent.BlockId.get -> int
+Tesseract.BaseApiComponent.BlockId.init -> void
+Tesseract.BaseApiComponent.Bottom.get -> int
+Tesseract.BaseApiComponent.Bottom.init -> void
+Tesseract.BaseApiComponent.Image.get -> Leptonica.Pix?
+Tesseract.BaseApiComponent.Image.init -> void
+Tesseract.BaseApiComponent.Left.get -> int
+Tesseract.BaseApiComponent.Left.init -> void
+Tesseract.BaseApiComponent.ParagraphId.get -> int
+Tesseract.BaseApiComponent.ParagraphId.init -> void
+Tesseract.BaseApiComponent.Right.get -> int
+Tesseract.BaseApiComponent.Right.init -> void
+Tesseract.BaseApiComponent.Top.get -> int
+Tesseract.BaseApiComponent.Top.init -> void
+Tesseract.CCMain.ChoiceIterator
+Tesseract.CCMain.ChoiceIterator.ChoiceIterator(Tesseract.CCMain.LTRResultIterator! result_it) -> void
+Tesseract.CCMain.ChoiceIterator.Confidence() -> float
+Tesseract.CCMain.ChoiceIterator.GetUTF8Text() -> byte[]?
+Tesseract.CCMain.ChoiceIterator.Next() -> bool
+Tesseract.CCMain.ChoiceIterator.Timesteps() -> System.Collections.Generic.List<System.Collections.Generic.List<(byte[]! first, float second)>!>?
+Tesseract.CCMain.ETEXT_DESC
+Tesseract.CCMain.ETEXT_DESC.cancel -> Tesseract.CCMain.ETEXT_DESC.CancelFunc?
+Tesseract.CCMain.ETEXT_DESC.CancelFunc
+Tesseract.CCMain.ETEXT_DESC.cancel_this -> object?
+Tesseract.CCMain.ETEXT_DESC.count -> short
+Tesseract.CCMain.ETEXT_DESC.deadline_exceeded() -> bool
+Tesseract.CCMain.ETEXT_DESC.err_code -> sbyte
+Tesseract.CCMain.ETEXT_DESC.ETEXT_DESC() -> void
+Tesseract.CCMain.ETEXT_DESC.more_to_come -> sbyte
+Tesseract.CCMain.ETEXT_DESC.progress -> short
+Tesseract.CCMain.ETEXT_DESC.ProgressFunc
+Tesseract.CCMain.ETEXT_DESC.ProgressFunc2
+Tesseract.CCMain.ETEXT_DESC.progress_callback -> Tesseract.CCMain.ETEXT_DESC.ProgressFunc?
+Tesseract.CCMain.ETEXT_DESC.progress_callback2 -> Tesseract.CCMain.ETEXT_DESC.ProgressFunc2?
+Tesseract.CCMain.ETEXT_DESC.set_deadline_msecs(int deadline_msecs) -> void
+Tesseract.CCMain.LTRResultIterator
+Tesseract.CCMain.LTRResultIterator.BlanksBeforeWord() -> int
+Tesseract.CCMain.LTRResultIterator.Confidence(Tesseract.CCMain.PageIteratorLevel level) -> float
+Tesseract.CCMain.LTRResultIterator.EquivalentToTruth(byte[]! str) -> bool
+Tesseract.CCMain.LTRResultIterator.GetBlamerDebug() -> string!
+Tesseract.CCMain.LTRResultIterator.GetBlamerMisadaptionDebug() -> string!
+Tesseract.CCMain.LTRResultIterator.GetUTF8Text(Tesseract.CCMain.PageIteratorLevel level) -> byte[]?
+Tesseract.CCMain.LTRResultIterator.HasBlamerInfo() -> bool
+Tesseract.CCMain.LTRResultIterator.HasTruthString() -> bool
+Tesseract.CCMain.LTRResultIterator.LTRResultIterator(Tesseract.CCMain.LTRResultIterator! src) -> void
+Tesseract.CCMain.LTRResultIterator.SetLineSeparator(string! new_line) -> void
+Tesseract.CCMain.LTRResultIterator.SetParagraphSeparator(string! new_para) -> void
+Tesseract.CCMain.LTRResultIterator.SymbolIsDropcap() -> bool
+Tesseract.CCMain.LTRResultIterator.SymbolIsSubscript() -> bool
+Tesseract.CCMain.LTRResultIterator.SymbolIsSuperscript() -> bool
+Tesseract.CCMain.LTRResultIterator.WordDirection() -> Tesseract.CCUtil.StrongScriptDirection
+Tesseract.CCMain.LTRResultIterator.WordFontAttributes(out bool is_bold, out bool is_italic, out bool is_underlined, out bool is_monospace, out bool is_serif, out bool is_smallcaps, out int pointsize, out int font_id) -> string?
+Tesseract.CCMain.LTRResultIterator.WordIsFromDictionary() -> bool
+Tesseract.CCMain.LTRResultIterator.WordIsNumeric() -> bool
+Tesseract.CCMain.LTRResultIterator.WordLattice(out int lattice_size) -> byte[]?
+Tesseract.CCMain.LTRResultIterator.WordNormedUTF8Text() -> byte[]?
+Tesseract.CCMain.LTRResultIterator.WordRecognitionLanguage() -> string?
+Tesseract.CCMain.LTRResultIterator.WordTruthUTF8Text() -> byte[]?
+Tesseract.CCMain.MutableIterator
+Tesseract.CCMain.Orientation
+Tesseract.CCMain.Orientation.ORIENTATION_PAGE_DOWN = 2 -> Tesseract.CCMain.Orientation
+Tesseract.CCMain.Orientation.ORIENTATION_PAGE_LEFT = 3 -> Tesseract.CCMain.Orientation
+Tesseract.CCMain.Orientation.ORIENTATION_PAGE_RIGHT = 1 -> Tesseract.CCMain.Orientation
+Tesseract.CCMain.Orientation.ORIENTATION_PAGE_UP = 0 -> Tesseract.CCMain.Orientation
+Tesseract.CCMain.PageIterator
+Tesseract.CCMain.PageIterator.AssignFrom(Tesseract.CCMain.PageIterator! src) -> Tesseract.CCMain.PageIterator!
+Tesseract.CCMain.PageIterator.Baseline(Tesseract.CCMain.PageIteratorLevel level, out int x1, out int y1, out int x2, out int y2) -> bool
+Tesseract.CCMain.PageIterator.BlockPolygon() -> Leptonica.Pta?
+Tesseract.CCMain.PageIterator.BlockType() -> Tesseract.CCStruct.PolyBlockType
+Tesseract.CCMain.PageIterator.BoundingBox(Tesseract.CCMain.PageIteratorLevel level, int padding, out int left, out int top, out int right, out int bottom) -> bool
+Tesseract.CCMain.PageIterator.BoundingBox(Tesseract.CCMain.PageIteratorLevel level, out int left, out int top, out int right, out int bottom) -> bool
+Tesseract.CCMain.PageIterator.Cmp(Tesseract.CCMain.PageIterator! other) -> int
+Tesseract.CCMain.PageIterator.Empty(Tesseract.CCMain.PageIteratorLevel level) -> bool
+Tesseract.CCMain.PageIterator.GetBinaryImage(Tesseract.CCMain.PageIteratorLevel level) -> Leptonica.Pix?
+Tesseract.CCMain.PageIterator.GetImage(Tesseract.CCMain.PageIteratorLevel level, int padding, Leptonica.Pix? original_img, out int left, out int top) -> Leptonica.Pix?
+Tesseract.CCMain.PageIterator.IsWithinFirstTextlineOfParagraph() -> bool
+Tesseract.CCMain.PageIterator.Orientation(out Tesseract.CCMain.Orientation orientation, out Tesseract.CCMain.WritingDirection writing_direction, out Tesseract.CCMain.TextlineOrder textline_order, out float deskew_angle) -> void
+Tesseract.CCMain.PageIterator.PageIterator(Tesseract.CCMain.PageIterator! src) -> void
+Tesseract.CCMain.PageIterator.ParagraphInfo(out Tesseract.CCStruct.ParagraphJustification just, out bool is_list_item, out bool is_crown, out int first_line_indent) -> void
+Tesseract.CCMain.PageIterator.RowAttributes(out float row_height, out float descenders, out float ascenders) -> void
+Tesseract.CCMain.PageIterator.SetBoundingBoxComponents(bool include_upper_dots, bool include_lower_dots) -> void
+Tesseract.CCMain.PageIteratorLevel
+Tesseract.CCMain.PageIteratorLevel.RIL_BLOCK = 0 -> Tesseract.CCMain.PageIteratorLevel
+Tesseract.CCMain.PageIteratorLevel.RIL_PARA = 1 -> Tesseract.CCMain.PageIteratorLevel
+Tesseract.CCMain.PageIteratorLevel.RIL_SYMBOL = 4 -> Tesseract.CCMain.PageIteratorLevel
+Tesseract.CCMain.PageIteratorLevel.RIL_TEXTLINE = 2 -> Tesseract.CCMain.PageIteratorLevel
+Tesseract.CCMain.PageIteratorLevel.RIL_WORD = 3 -> Tesseract.CCMain.PageIteratorLevel
+Tesseract.CCMain.ResultIterator
+Tesseract.CCMain.ResultIterator.BlanksBeforeWord() -> int
+Tesseract.CCMain.ResultIterator.GetBestLSTMSymbolChoices() -> System.Collections.Generic.List<System.Collections.Generic.List<(byte[]! first, float second)>!>?
+Tesseract.CCMain.ResultIterator.GetRawLSTMTimesteps() -> System.Collections.Generic.List<System.Collections.Generic.List<System.Collections.Generic.List<(byte[]! first, float second)>!>!>?
+Tesseract.CCMain.ResultIterator.GetUTF8Text(Tesseract.CCMain.PageIteratorLevel level) -> byte[]?
+Tesseract.CCMain.ResultIterator.ParagraphIsLtr() -> bool
+Tesseract.CCMain.ResultIterator.ResultIterator(Tesseract.CCMain.LTRResultIterator! resit) -> void
+Tesseract.CCMain.ResultIterator.ResultIterator(Tesseract.CCMain.ResultIterator! src) -> void
+Tesseract.CCMain.TextlineOrder
+Tesseract.CCMain.TextlineOrder.TEXTLINE_ORDER_LEFT_TO_RIGHT = 0 -> Tesseract.CCMain.TextlineOrder
+Tesseract.CCMain.TextlineOrder.TEXTLINE_ORDER_RIGHT_TO_LEFT = 1 -> Tesseract.CCMain.TextlineOrder
+Tesseract.CCMain.TextlineOrder.TEXTLINE_ORDER_TOP_TO_BOTTOM = 2 -> Tesseract.CCMain.TextlineOrder
+Tesseract.CCMain.WritingDirection
+Tesseract.CCMain.WritingDirection.WRITING_DIRECTION_LEFT_TO_RIGHT = 0 -> Tesseract.CCMain.WritingDirection
+Tesseract.CCMain.WritingDirection.WRITING_DIRECTION_RIGHT_TO_LEFT = 1 -> Tesseract.CCMain.WritingDirection
+Tesseract.CCMain.WritingDirection.WRITING_DIRECTION_TOP_TO_BOTTOM = 2 -> Tesseract.CCMain.WritingDirection
+Tesseract.CCStruct.ParagraphJustification
+Tesseract.CCStruct.ParagraphJustification.JUSTIFICATION_CENTER = 2 -> Tesseract.CCStruct.ParagraphJustification
+Tesseract.CCStruct.ParagraphJustification.JUSTIFICATION_LEFT = 1 -> Tesseract.CCStruct.ParagraphJustification
+Tesseract.CCStruct.ParagraphJustification.JUSTIFICATION_RIGHT = 3 -> Tesseract.CCStruct.ParagraphJustification
+Tesseract.CCStruct.ParagraphJustification.JUSTIFICATION_UNKNOWN = 0 -> Tesseract.CCStruct.ParagraphJustification
+Tesseract.CCStruct.PolyBlockType
+Tesseract.CCStruct.PolyBlockType.PT_CAPTION_TEXT = 8 -> Tesseract.CCStruct.PolyBlockType
+Tesseract.CCStruct.PolyBlockType.PT_COUNT = 15 -> Tesseract.CCStruct.PolyBlockType
+Tesseract.CCStruct.PolyBlockType.PT_EQUATION = 4 -> Tesseract.CCStruct.PolyBlockType
+Tesseract.CCStruct.PolyBlockType.PT_FLOWING_IMAGE = 9 -> Tesseract.CCStruct.PolyBlockType
+Tesseract.CCStruct.PolyBlockType.PT_FLOWING_TEXT = 1 -> Tesseract.CCStruct.PolyBlockType
+Tesseract.CCStruct.PolyBlockType.PT_HEADING_IMAGE = 10 -> Tesseract.CCStruct.PolyBlockType
+Tesseract.CCStruct.PolyBlockType.PT_HEADING_TEXT = 2 -> Tesseract.CCStruct.PolyBlockType
+Tesseract.CCStruct.PolyBlockType.PT_HORZ_LINE = 12 -> Tesseract.CCStruct.PolyBlockType
+Tesseract.CCStruct.PolyBlockType.PT_INLINE_EQUATION = 5 -> Tesseract.CCStruct.PolyBlockType
+Tesseract.CCStruct.PolyBlockType.PT_NOISE = 14 -> Tesseract.CCStruct.PolyBlockType
+Tesseract.CCStruct.PolyBlockType.PT_PULLOUT_IMAGE = 11 -> Tesseract.CCStruct.PolyBlockType
+Tesseract.CCStruct.PolyBlockType.PT_PULLOUT_TEXT = 3 -> Tesseract.CCStruct.PolyBlockType
+Tesseract.CCStruct.PolyBlockType.PT_TABLE = 6 -> Tesseract.CCStruct.PolyBlockType
+Tesseract.CCStruct.PolyBlockType.PT_UNKNOWN = 0 -> Tesseract.CCStruct.PolyBlockType
+Tesseract.CCStruct.PolyBlockType.PT_VERTICAL_TEXT = 7 -> Tesseract.CCStruct.PolyBlockType
+Tesseract.CCStruct.PolyBlockType.PT_VERT_LINE = 13 -> Tesseract.CCStruct.PolyBlockType
+Tesseract.CCUtil.StrongScriptDirection
+Tesseract.CCUtil.StrongScriptDirection.DIR_LEFT_TO_RIGHT = 1 -> Tesseract.CCUtil.StrongScriptDirection
+Tesseract.CCUtil.StrongScriptDirection.DIR_MIX = 3 -> Tesseract.CCUtil.StrongScriptDirection
+Tesseract.CCUtil.StrongScriptDirection.DIR_NEUTRAL = 0 -> Tesseract.CCUtil.StrongScriptDirection
+Tesseract.CCUtil.StrongScriptDirection.DIR_RIGHT_TO_LEFT = 2 -> Tesseract.CCUtil.StrongScriptDirection
+Tesseract.OcrBaseline
+Tesseract.OcrBaseline.End.get -> Tesseract.OcrPoint
+Tesseract.OcrBaseline.End.init -> void
+Tesseract.OcrBaseline.OcrBaseline() -> void
+Tesseract.OcrBaseline.OcrBaseline(Tesseract.OcrPoint Start, Tesseract.OcrPoint End) -> void
+Tesseract.OcrBaseline.Start.get -> Tesseract.OcrPoint
+Tesseract.OcrBaseline.Start.init -> void
+Tesseract.OcrBlock
+Tesseract.OcrBlock.Bounds.get -> Tesseract.OcrRect
+Tesseract.OcrBlock.Bounds.init -> void
+Tesseract.OcrBlock.Deskew.get -> float
+Tesseract.OcrBlock.Deskew.init -> void
+Tesseract.OcrBlock.Direction.get -> Tesseract.CCMain.WritingDirection
+Tesseract.OcrBlock.Direction.init -> void
+Tesseract.OcrBlock.LineOrder.get -> Tesseract.CCMain.TextlineOrder
+Tesseract.OcrBlock.LineOrder.init -> void
+Tesseract.OcrBlock.OcrBlock(Tesseract.CCStruct.PolyBlockType Type, Tesseract.OcrRect Bounds, System.Collections.Generic.IReadOnlyList<Tesseract.OcrPoint>? Polygon, Tesseract.CCMain.Orientation Orientation, Tesseract.CCMain.WritingDirection Direction, Tesseract.CCMain.TextlineOrder LineOrder, float Deskew, System.Collections.Generic.IReadOnlyList<Tesseract.OcrParagraph!>! Paragraphs) -> void
+Tesseract.OcrBlock.Orientation.get -> Tesseract.CCMain.Orientation
+Tesseract.OcrBlock.Orientation.init -> void
+Tesseract.OcrBlock.Paragraphs.get -> System.Collections.Generic.IReadOnlyList<Tesseract.OcrParagraph!>!
+Tesseract.OcrBlock.Paragraphs.init -> void
+Tesseract.OcrBlock.Polygon.get -> System.Collections.Generic.IReadOnlyList<Tesseract.OcrPoint>?
+Tesseract.OcrBlock.Polygon.init -> void
+Tesseract.OcrBlock.Type.get -> Tesseract.CCStruct.PolyBlockType
+Tesseract.OcrBlock.Type.init -> void
+Tesseract.OcrEngine
+Tesseract.OcrEngine.Dispose() -> void
+Tesseract.OcrEngine.OcrEngine(Tesseract.OcrModel! model, Tesseract.OcrOptions? options = null) -> void
+Tesseract.OcrEngine.Recognize(Leptonica.Pix! image) -> Tesseract.OcrPage!
+Tesseract.OcrEngine.Recognize(string! path) -> Tesseract.OcrPage!
+Tesseract.OcrEngine.Recognize(System.IO.Stream! encodedImage) -> Tesseract.OcrPage!
+Tesseract.OcrEngine.Recognize(System.ReadOnlySpan<byte> pixels, int width, int height, int bytesPerPixel, int stride) -> Tesseract.OcrPage!
+Tesseract.OcrEngine.RecognizeAsync(Leptonica.Pix! image, System.IProgress<int>? progress = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Tesseract.OcrPage!>!
+Tesseract.OcrEngine.RecognizeAsync(string! path, System.IProgress<int>? progress = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Tesseract.OcrPage!>!
+Tesseract.OcrEngine.RecognizeAsync(System.IO.Stream! encodedImage, System.IProgress<int>? progress = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Tesseract.OcrPage!>!
+Tesseract.OcrEngine.RecognizeAsync(System.ReadOnlyMemory<byte> pixels, int width, int height, int bytesPerPixel, int stride, System.IProgress<int>? progress = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Tesseract.OcrPage!>!
+Tesseract.OcrEngine.RecognizePagesAsync(string! multiPageTiff, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Collections.Generic.IAsyncEnumerable<Tesseract.OcrPage!>!
+Tesseract.OcrEngineMode
+Tesseract.OcrEngineMode.OEM_COUNT = 4 -> Tesseract.OcrEngineMode
+Tesseract.OcrEngineMode.OEM_DEFAULT = 3 -> Tesseract.OcrEngineMode
+Tesseract.OcrEngineMode.OEM_LSTM_ONLY = 1 -> Tesseract.OcrEngineMode
+Tesseract.OcrEngineMode.OEM_TESSERACT_LSTM_COMBINED = 2 -> Tesseract.OcrEngineMode
+Tesseract.OcrEngineMode.OEM_TESSERACT_ONLY = 0 -> Tesseract.OcrEngineMode
+Tesseract.OcrEnginePool
+Tesseract.OcrEnginePool.Dispose() -> void
+Tesseract.OcrEnginePool.MaxDegreeOfParallelism.get -> int
+Tesseract.OcrEnginePool.OcrEnginePool(Tesseract.OcrModel! model, Tesseract.OcrOptions? options = null, int maxDegreeOfParallelism = 0) -> void
+Tesseract.OcrEnginePool.RecognizeAsync(Leptonica.Pix! image, System.IProgress<int>? progress = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Tesseract.OcrPage!>!
+Tesseract.OcrEnginePool.RecognizeAsync(string! path, System.IProgress<int>? progress = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Tesseract.OcrPage!>!
+Tesseract.OcrEnginePool.RecognizeAsync(System.IO.Stream! encodedImage, System.IProgress<int>? progress = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Tesseract.OcrPage!>!
+Tesseract.OcrEnginePool.RecognizeAsync(System.ReadOnlyMemory<byte> pixels, int width, int height, int bytesPerPixel, int stride, System.IProgress<int>? progress = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Tesseract.OcrPage!>!
+Tesseract.OcrEnginePool.RecognizeManyAsync(System.Collections.Generic.IEnumerable<string!>! paths, bool preserveOrder = true, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Collections.Generic.IAsyncEnumerable<Tesseract.OcrPage!>!
+Tesseract.OcrException
+Tesseract.OcrException.OcrException(string! message) -> void
+Tesseract.OcrException.OcrException(string! message, System.Exception! innerException) -> void
+Tesseract.OcrFontAttributes
+Tesseract.OcrFontAttributes.FontId.get -> int
+Tesseract.OcrFontAttributes.FontId.init -> void
+Tesseract.OcrFontAttributes.IsBold.get -> bool
+Tesseract.OcrFontAttributes.IsBold.init -> void
+Tesseract.OcrFontAttributes.IsItalic.get -> bool
+Tesseract.OcrFontAttributes.IsItalic.init -> void
+Tesseract.OcrFontAttributes.IsMonospace.get -> bool
+Tesseract.OcrFontAttributes.IsMonospace.init -> void
+Tesseract.OcrFontAttributes.IsSerif.get -> bool
+Tesseract.OcrFontAttributes.IsSerif.init -> void
+Tesseract.OcrFontAttributes.IsSmallCaps.get -> bool
+Tesseract.OcrFontAttributes.IsSmallCaps.init -> void
+Tesseract.OcrFontAttributes.IsUnderlined.get -> bool
+Tesseract.OcrFontAttributes.IsUnderlined.init -> void
+Tesseract.OcrFontAttributes.Name.get -> string?
+Tesseract.OcrFontAttributes.Name.init -> void
+Tesseract.OcrFontAttributes.OcrFontAttributes() -> void
+Tesseract.OcrFontAttributes.OcrFontAttributes(string? Name, bool IsBold, bool IsItalic, bool IsUnderlined, bool IsMonospace, bool IsSerif, bool IsSmallCaps, int PointSize, int FontId) -> void
+Tesseract.OcrFontAttributes.PointSize.get -> int
+Tesseract.OcrFontAttributes.PointSize.init -> void
+Tesseract.OcrLine
+Tesseract.OcrLine.Baseline.get -> Tesseract.OcrBaseline
+Tesseract.OcrLine.Baseline.init -> void
+Tesseract.OcrLine.Bounds.get -> Tesseract.OcrRect
+Tesseract.OcrLine.Bounds.init -> void
+Tesseract.OcrLine.Confidence.get -> float
+Tesseract.OcrLine.Confidence.init -> void
+Tesseract.OcrLine.OcrLine(string! Text, Tesseract.OcrRect Bounds, Tesseract.OcrBaseline Baseline, float Confidence, System.Collections.Generic.IReadOnlyList<Tesseract.OcrWord!>! Words) -> void
+Tesseract.OcrLine.Text.get -> string!
+Tesseract.OcrLine.Text.init -> void
+Tesseract.OcrLine.Words.get -> System.Collections.Generic.IReadOnlyList<Tesseract.OcrWord!>!
+Tesseract.OcrLine.Words.init -> void
+Tesseract.OcrModel
+Tesseract.OcrModel.Languages.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Tesseract.OcrOptions
+Tesseract.OcrOptions.Outputs.get -> Tesseract.OcrOutputs
+Tesseract.OcrOptions.Outputs.init -> void
+Tesseract.OcrOptions.PageSegMode.get -> Tesseract.PageSegMode
+Tesseract.OcrOptions.PageSegMode.init -> void
+Tesseract.OcrOptions.Region.get -> Tesseract.OcrRect?
+Tesseract.OcrOptions.Region.init -> void
+Tesseract.OcrOptions.SourceResolution.get -> int?
+Tesseract.OcrOptions.SourceResolution.init -> void
+Tesseract.OcrOptions.WorkingResolution.get -> int?
+Tesseract.OcrOptions.CleanBackground.get -> bool
+Tesseract.OcrOptions.CleanBackground.init -> void
+Tesseract.OcrOptions.ColumnReadingOrder.get -> bool
+Tesseract.OcrOptions.ColumnReadingOrder.init -> void
+Tesseract.OcrOptions.DropUnreliableLines.get -> bool
+Tesseract.OcrOptions.DropUnreliableLines.init -> void
+static Tesseract.OcrOptions.Enhanced.get -> Tesseract.OcrOptions!
+Tesseract.OcrOptions.WorkingResolution.init -> void
+Tesseract.OcrOptions.SymbolChoices.get -> bool
+Tesseract.OcrOptions.SymbolChoices.init -> void
+Tesseract.OcrOptions.Variables.get -> System.Collections.Generic.IReadOnlyDictionary<string!, string!>!
+Tesseract.OcrOptions.Variables.init -> void
+Tesseract.OcrOutputs
+Tesseract.OcrOutputs.Alto = 8 -> Tesseract.OcrOutputs
+Tesseract.OcrOutputs.Hocr = 2 -> Tesseract.OcrOutputs
+Tesseract.OcrOutputs.None = 0 -> Tesseract.OcrOutputs
+Tesseract.OcrOutputs.Page = 16 -> Tesseract.OcrOutputs
+Tesseract.OcrOutputs.Pdf = 32 -> Tesseract.OcrOutputs
+Tesseract.OcrOutputs.Text = 1 -> Tesseract.OcrOutputs
+Tesseract.OcrOutputs.Tsv = 4 -> Tesseract.OcrOutputs
+Tesseract.OcrPage
+Tesseract.OcrPage.Alto.get -> string?
+Tesseract.OcrPage.Alto.init -> void
+Tesseract.OcrPage.Blocks.get -> System.Collections.Generic.IReadOnlyList<Tesseract.OcrBlock!>!
+Tesseract.OcrPage.Blocks.init -> void
+Tesseract.OcrPage.Height.get -> int
+Tesseract.OcrPage.Height.init -> void
+Tesseract.OcrPage.Hocr.get -> string?
+Tesseract.OcrPage.Hocr.init -> void
+Tesseract.OcrPage.MeanConfidence.get -> float
+Tesseract.OcrPage.MeanConfidence.init -> void
+Tesseract.OcrPage.OcrPage(string! Text, float MeanConfidence, System.Collections.Generic.IReadOnlyList<Tesseract.OcrBlock!>! Blocks, int Width, int Height, int Resolution) -> void
+Tesseract.OcrPage.PageXml.get -> string?
+Tesseract.OcrPage.PageXml.init -> void
+Tesseract.OcrPage.Pdf.get -> byte[]?
+Tesseract.OcrPage.Pdf.init -> void
+Tesseract.OcrPage.Resolution.get -> int
+Tesseract.OcrPage.Resolution.init -> void
+Tesseract.OcrPage.Text.get -> string!
+Tesseract.OcrPage.Text.init -> void
+Tesseract.OcrPage.Tsv.get -> string?
+Tesseract.OcrPage.Tsv.init -> void
+Tesseract.OcrPage.Width.get -> int
+Tesseract.OcrPage.Width.init -> void
+Tesseract.OcrParagraph
+Tesseract.OcrParagraph.Bounds.get -> Tesseract.OcrRect
+Tesseract.OcrParagraph.Bounds.init -> void
+Tesseract.OcrParagraph.IsListItem.get -> bool
+Tesseract.OcrParagraph.IsListItem.init -> void
+Tesseract.OcrParagraph.Justification.get -> Tesseract.CCStruct.ParagraphJustification
+Tesseract.OcrParagraph.Justification.init -> void
+Tesseract.OcrParagraph.Lines.get -> System.Collections.Generic.IReadOnlyList<Tesseract.OcrLine!>!
+Tesseract.OcrParagraph.Lines.init -> void
+Tesseract.OcrParagraph.OcrParagraph(Tesseract.OcrRect Bounds, Tesseract.CCStruct.ParagraphJustification Justification, bool IsListItem, System.Collections.Generic.IReadOnlyList<Tesseract.OcrLine!>! Lines) -> void
+Tesseract.OcrPoint
+Tesseract.OcrPoint.OcrPoint() -> void
+Tesseract.OcrPoint.OcrPoint(int X, int Y) -> void
+Tesseract.OcrPoint.X.get -> int
+Tesseract.OcrPoint.X.init -> void
+Tesseract.OcrPoint.Y.get -> int
+Tesseract.OcrPoint.Y.init -> void
+Tesseract.OcrRect
+Tesseract.OcrRect.Bottom.get -> int
+Tesseract.OcrRect.Height.get -> int
+Tesseract.OcrRect.Height.init -> void
+Tesseract.OcrRect.Left.get -> int
+Tesseract.OcrRect.Left.init -> void
+Tesseract.OcrRect.OcrRect() -> void
+Tesseract.OcrRect.OcrRect(int Left, int Top, int Width, int Height) -> void
+Tesseract.OcrRect.Right.get -> int
+Tesseract.OcrRect.Top.get -> int
+Tesseract.OcrRect.Top.init -> void
+Tesseract.OcrRect.Width.get -> int
+Tesseract.OcrRect.Width.init -> void
+Tesseract.OcrSymbol
+Tesseract.OcrSymbol.Bounds.get -> Tesseract.OcrRect
+Tesseract.OcrSymbol.Bounds.init -> void
+Tesseract.OcrSymbol.Choices.get -> System.Collections.Generic.IReadOnlyList<(string! Text, float Confidence)>?
+Tesseract.OcrSymbol.Choices.init -> void
+Tesseract.OcrSymbol.Confidence.get -> float
+Tesseract.OcrSymbol.Confidence.init -> void
+Tesseract.OcrSymbol.IsDropcap.get -> bool
+Tesseract.OcrSymbol.IsDropcap.init -> void
+Tesseract.OcrSymbol.IsSubscript.get -> bool
+Tesseract.OcrSymbol.IsSubscript.init -> void
+Tesseract.OcrSymbol.IsSuperscript.get -> bool
+Tesseract.OcrSymbol.IsSuperscript.init -> void
+Tesseract.OcrSymbol.OcrSymbol(string! Text, Tesseract.OcrRect Bounds, float Confidence, bool IsSuperscript, bool IsSubscript, bool IsDropcap, System.Collections.Generic.IReadOnlyList<(string! Text, float Confidence)>? Choices) -> void
+Tesseract.OcrSymbol.Text.get -> string!
+Tesseract.OcrSymbol.Text.init -> void
+Tesseract.OcrWord
+Tesseract.OcrWord.Bounds.get -> Tesseract.OcrRect
+Tesseract.OcrWord.Bounds.init -> void
+Tesseract.OcrWord.Confidence.get -> float
+Tesseract.OcrWord.Confidence.init -> void
+Tesseract.OcrWord.Font.get -> Tesseract.OcrFontAttributes
+Tesseract.OcrWord.Font.init -> void
+Tesseract.OcrWord.IsFromDictionary.get -> bool
+Tesseract.OcrWord.IsFromDictionary.init -> void
+Tesseract.OcrWord.IsNumeric.get -> bool
+Tesseract.OcrWord.IsNumeric.init -> void
+Tesseract.OcrWord.Language.get -> string?
+Tesseract.OcrWord.Language.init -> void
+Tesseract.OcrWord.OcrWord(string! Text, Tesseract.OcrRect Bounds, float Confidence, string? Language, bool IsFromDictionary, bool IsNumeric, Tesseract.OcrFontAttributes Font, System.Collections.Generic.IReadOnlyList<Tesseract.OcrSymbol!>! Symbols) -> void
+Tesseract.OcrWord.Symbols.get -> System.Collections.Generic.IReadOnlyList<Tesseract.OcrSymbol!>!
+Tesseract.OcrWord.Symbols.init -> void
+Tesseract.OcrWord.Text.get -> string!
+Tesseract.OcrWord.Text.init -> void
+Tesseract.PageSegMode
+Tesseract.PageSegMode.PSM_AUTO = 3 -> Tesseract.PageSegMode
+Tesseract.PageSegMode.PSM_AUTO_ONLY = 2 -> Tesseract.PageSegMode
+Tesseract.PageSegMode.PSM_AUTO_OSD = 1 -> Tesseract.PageSegMode
+Tesseract.PageSegMode.PSM_CIRCLE_WORD = 9 -> Tesseract.PageSegMode
+Tesseract.PageSegMode.PSM_COUNT = 14 -> Tesseract.PageSegMode
+Tesseract.PageSegMode.PSM_OSD_ONLY = 0 -> Tesseract.PageSegMode
+Tesseract.PageSegMode.PSM_RAW_LINE = 13 -> Tesseract.PageSegMode
+Tesseract.PageSegMode.PSM_SINGLE_BLOCK = 6 -> Tesseract.PageSegMode
+Tesseract.PageSegMode.PSM_SINGLE_BLOCK_VERT_TEXT = 5 -> Tesseract.PageSegMode
+Tesseract.PageSegMode.PSM_SINGLE_CHAR = 10 -> Tesseract.PageSegMode
+Tesseract.PageSegMode.PSM_SINGLE_COLUMN = 4 -> Tesseract.PageSegMode
+Tesseract.PageSegMode.PSM_SINGLE_LINE = 7 -> Tesseract.PageSegMode
+Tesseract.PageSegMode.PSM_SINGLE_WORD = 8 -> Tesseract.PageSegMode
+Tesseract.PageSegMode.PSM_SPARSE_TEXT = 11 -> Tesseract.PageSegMode
+Tesseract.PageSegMode.PSM_SPARSE_TEXT_OSD = 12 -> Tesseract.PageSegMode
+Tesseract.TessAltoRenderer
+Tesseract.TessAltoRenderer.TessAltoRenderer() -> void
+Tesseract.TessAltoRenderer.TessAltoRenderer(string! outputbase) -> void
+Tesseract.TessAltoRenderer.TessAltoRenderer(System.IO.Stream! output, bool leaveOpen = false) -> void
+Tesseract.TessBaseApi
+Tesseract.TessBaseApi.AllWordConfidences() -> int[]?
+Tesseract.TessBaseApi.AnalyseLayout(bool mergeSimilarWords = false) -> Tesseract.CCMain.PageIterator?
+Tesseract.TessBaseApi.Clear() -> void
+Tesseract.TessBaseApi.Dispose() -> void
+Tesseract.TessBaseApi.End() -> void
+Tesseract.TessBaseApi.GetAltoText(int pageNumber = 0) -> string?
+Tesseract.TessBaseApi.GetAltoTextBytes(int pageNumber = 0) -> byte[]?
+Tesseract.TessBaseApi.GetAvailableLanguagesAsVector() -> System.Collections.Generic.List<string!>!
+Tesseract.TessBaseApi.GetBlockTextOrientations() -> System.Collections.Generic.List<(int orientation, bool verticalWriting)>!
+Tesseract.TessBaseApi.GetBoolVariable(string! name, out bool value) -> bool
+Tesseract.TessBaseApi.GetBoxText(int pageNumber) -> byte[]?
+Tesseract.TessBaseApi.GetComponentImages(Tesseract.CCMain.PageIteratorLevel level, bool textOnly, bool rawImage, int rawPadding) -> System.Collections.Generic.List<Tesseract.BaseApiComponent>?
+Tesseract.TessBaseApi.GetConnectedComponents() -> System.Collections.Generic.List<Tesseract.BaseApiComponent>?
+Tesseract.TessBaseApi.GetDatapath() -> string!
+Tesseract.TessBaseApi.GetDoubleVariable(string! name, out double value) -> bool
+Tesseract.TessBaseApi.GetGradient() -> float
+Tesseract.TessBaseApi.GetHOCRText(int pageNumber = 0) -> string?
+Tesseract.TessBaseApi.GetHOCRTextBytes(int pageNumber = 0) -> byte[]?
+Tesseract.TessBaseApi.GetInitLanguagesAsString() -> string!
+Tesseract.TessBaseApi.GetInputImage() -> Leptonica.Pix?
+Tesseract.TessBaseApi.GetInputName() -> string?
+Tesseract.TessBaseApi.GetIntVariable(string! name, out int value) -> bool
+Tesseract.TessBaseApi.GetIterator() -> Tesseract.CCMain.ResultIterator?
+Tesseract.TessBaseApi.GetLoadedLanguagesAsVector() -> System.Collections.Generic.List<string!>!
+Tesseract.TessBaseApi.GetLSTMBoxText(int pageNumber = 0) -> string?
+Tesseract.TessBaseApi.GetLSTMBoxTextBytes(int pageNumber = 0) -> byte[]?
+Tesseract.TessBaseApi.GetMutableIterator() -> Tesseract.CCMain.MutableIterator?
+Tesseract.TessBaseApi.GetPageSegMode() -> Tesseract.PageSegMode
+Tesseract.TessBaseApi.GetPAGEText(int pageNumber = 0) -> string?
+Tesseract.TessBaseApi.GetPAGETextBytes(int pageNumber = 0) -> byte[]?
+Tesseract.TessBaseApi.GetRegions() -> System.Collections.Generic.List<Tesseract.BaseApiComponent>?
+Tesseract.TessBaseApi.GetSourceYResolution() -> int
+Tesseract.TessBaseApi.GetStringVariable(string! name) -> string?
+Tesseract.TessBaseApi.GetStrips() -> System.Collections.Generic.List<Tesseract.BaseApiComponent>?
+Tesseract.TessBaseApi.GetTextDirection(out int offset, out float slope) -> bool
+Tesseract.TessBaseApi.GetTextlines() -> System.Collections.Generic.List<Tesseract.BaseApiComponent>?
+Tesseract.TessBaseApi.GetTextlines(bool rawImage, int rawPadding) -> System.Collections.Generic.List<Tesseract.BaseApiComponent>?
+Tesseract.TessBaseApi.GetThresholdedImage() -> Leptonica.Pix?
+Tesseract.TessBaseApi.GetThresholdedImageScaleFactor() -> int
+Tesseract.TessBaseApi.GetTSVText(int pageNumber) -> string?
+Tesseract.TessBaseApi.GetTSVTextBytes(int pageNumber) -> byte[]?
+Tesseract.TessBaseApi.GetUnichar(int unicharId) -> string!
+Tesseract.TessBaseApi.GetUNLVText() -> byte[]?
+Tesseract.TessBaseApi.GetUTF8Text() -> string?
+Tesseract.TessBaseApi.GetUTF8TextBytes() -> byte[]?
+Tesseract.TessBaseApi.GetVariableAsString(string! name, out string! value) -> bool
+Tesseract.TessBaseApi.GetWords() -> System.Collections.Generic.List<Tesseract.BaseApiComponent>?
+Tesseract.TessBaseApi.GetWordStrBoxText(int pageNumber = 0) -> string?
+Tesseract.TessBaseApi.GetWordStrBoxTextBytes(int pageNumber = 0) -> byte[]?
+Tesseract.TessBaseApi.Init(string? datapath, string? language, Tesseract.OcrEngineMode oem = Tesseract.OcrEngineMode.OEM_DEFAULT, System.Collections.Generic.IReadOnlyList<string!>? configs = null, System.Collections.Generic.IEnumerable<System.Collections.Generic.KeyValuePair<string!, string!>>? variables = null, bool setOnlyNonDebugParams = false) -> int
+Tesseract.TessBaseApi.Init(Tesseract.TessModel! model, System.Collections.Generic.IReadOnlyList<string!>? configs = null, System.Collections.Generic.IEnumerable<System.Collections.Generic.KeyValuePair<string!, string!>>? variables = null, bool setOnlyNonDebugParams = false) -> int
+Tesseract.TessBaseApi.InitForAnalysePage() -> void
+Tesseract.TessBaseApi.IsValidCharacter(string! utf8Character) -> bool
+Tesseract.TessBaseApi.IsValidWord(string! word) -> int
+Tesseract.TessBaseApi.MeanTextConf() -> int
+Tesseract.TessBaseApi.oem() -> Tesseract.OcrEngineMode
+Tesseract.TessBaseApi.PrintVariables() -> string!
+Tesseract.TessBaseApi.ProcessPage(Leptonica.Pix! pix, int pageIndex, string! filename, string? retryConfig, int timeoutMillisec, Tesseract.TessResultRenderer? renderer) -> bool
+Tesseract.TessBaseApi.ProcessPages(string! filename, string? retryConfig, int timeoutMillisec, Tesseract.TessResultRenderer? renderer) -> bool
+Tesseract.TessBaseApi.ProcessPagesInternal(string! filename, string? retryConfig, int timeoutMillisec, Tesseract.TessResultRenderer? renderer) -> bool
+Tesseract.TessBaseApi.ReadConfigFile(string! filename) -> void
+Tesseract.TessBaseApi.ReadDebugConfigFile(string! filename) -> void
+Tesseract.TessBaseApi.Recognize() -> int
+Tesseract.TessBaseApi.Recognize(Tesseract.CCMain.ETEXT_DESC? monitor) -> int
+Tesseract.TessBaseApi.SetDebugVariable(string! name, string! value) -> bool
+Tesseract.TessBaseApi.SetImage(byte[]! imageData, int width, int height, int bytesPerPixel, int bytesPerLine) -> void
+Tesseract.TessBaseApi.SetImage(Leptonica.Pix! pix) -> void
+Tesseract.TessBaseApi.SetInputImage(Leptonica.Pix? pix) -> void
+Tesseract.TessBaseApi.SetInputName(string? name) -> void
+Tesseract.TessBaseApi.SetOutputName(string? name) -> void
+Tesseract.TessBaseApi.SetPageSegMode(Tesseract.PageSegMode mode) -> void
+Tesseract.TessBaseApi.SetRectangle(int left, int top, int width, int height) -> void
+Tesseract.TessBaseApi.SetSourceResolution(int ppi) -> void
+Tesseract.TessBaseApi.SetVariable(string! name, string! value) -> bool
+Tesseract.TessBaseApi.set_min_orientation_margin(double margin) -> void
+Tesseract.TessBaseApi.TessBaseApi() -> void
+Tesseract.TessBaseApi.TesseractRect(byte[]! imageData, int bytesPerPixel, int bytesPerLine, int left, int top, int width, int height) -> byte[]?
+Tesseract.TessHOcrRenderer
+Tesseract.TessHOcrRenderer.TessHOcrRenderer() -> void
+Tesseract.TessHOcrRenderer.TessHOcrRenderer(bool fontInfo) -> void
+Tesseract.TessHOcrRenderer.TessHOcrRenderer(string! outputbase, bool fontInfo = false) -> void
+Tesseract.TessHOcrRenderer.TessHOcrRenderer(System.IO.Stream! output, bool leaveOpen = false, bool fontInfo = false) -> void
+Tesseract.TessLSTMBoxRenderer
+Tesseract.TessLSTMBoxRenderer.TessLSTMBoxRenderer() -> void
+Tesseract.TessLSTMBoxRenderer.TessLSTMBoxRenderer(string! outputbase) -> void
+Tesseract.TessLSTMBoxRenderer.TessLSTMBoxRenderer(System.IO.Stream! output, bool leaveOpen = false) -> void
+Tesseract.TessModel
+Tesseract.TessModel.Language.get -> string!
+Tesseract.TessPAGERenderer
+Tesseract.TessPAGERenderer.TessPAGERenderer() -> void
+Tesseract.TessPAGERenderer.TessPAGERenderer(string! outputbase) -> void
+Tesseract.TessPAGERenderer.TessPAGERenderer(System.IO.Stream! output, bool leaveOpen = false) -> void
+Tesseract.TessPDFRenderer
+Tesseract.TessPDFRenderer.TessPDFRenderer(string! datadir, bool textonly) -> void
+Tesseract.TessPDFRenderer.TessPDFRenderer(string! outputbase, string! datadir, bool textonly) -> void
+Tesseract.TessPDFRenderer.TessPDFRenderer(System.IO.Stream! output, string! datadir, bool textonly, bool leaveOpen) -> void
+Tesseract.TessResultRenderer
+Tesseract.TessResultRenderer.AddImage(Tesseract.TessBaseApi! api) -> bool
+Tesseract.TessResultRenderer.AppendData(byte[]! s, int len) -> void
+Tesseract.TessResultRenderer.AppendString(string? s) -> void
+Tesseract.TessResultRenderer.BeginDocument(string! title) -> bool
+Tesseract.TessResultRenderer.Dispose() -> void
+Tesseract.TessResultRenderer.EndDocument() -> bool
+Tesseract.TessResultRenderer.FileExtension.get -> string!
+Tesseract.TessResultRenderer.GetOutput() -> string?
+Tesseract.TessResultRenderer.GetOutputBytes() -> byte[]?
+Tesseract.TessResultRenderer.Happy.get -> bool
+Tesseract.TessResultRenderer.ImageNum.get -> int
+Tesseract.TessResultRenderer.Insert(Tesseract.TessResultRenderer? next) -> void
+Tesseract.TessResultRenderer.Next.get -> Tesseract.TessResultRenderer?
+Tesseract.TessResultRenderer.TessResultRenderer(string! extension) -> void
+Tesseract.TessResultRenderer.TessResultRenderer(string! outputbase, string! extension) -> void
+Tesseract.TessResultRenderer.TessResultRenderer(System.IO.Stream! output, string! extension, bool leaveOpen) -> void
+Tesseract.TessResultRenderer.Title.get -> string!
+Tesseract.TessTextRenderer
+Tesseract.TessTextRenderer.TessTextRenderer() -> void
+Tesseract.TessTextRenderer.TessTextRenderer(string! outputbase) -> void
+Tesseract.TessTextRenderer.TessTextRenderer(System.IO.Stream! output, bool leaveOpen = false) -> void
+Tesseract.TessTsvRenderer
+Tesseract.TessTsvRenderer.FontInfo.get -> bool
+Tesseract.TessTsvRenderer.TessTsvRenderer() -> void
+Tesseract.TessTsvRenderer.TessTsvRenderer(string! outputbase, bool fontInfo = false) -> void
+Tesseract.TessTsvRenderer.TessTsvRenderer(System.IO.Stream! output, bool leaveOpen = false, bool fontInfo = false) -> void
+Tesseract.TessWordStrBoxRenderer
+Tesseract.TessWordStrBoxRenderer.TessWordStrBoxRenderer() -> void
+Tesseract.TessWordStrBoxRenderer.TessWordStrBoxRenderer(string! outputbase) -> void
+Tesseract.TessWordStrBoxRenderer.TessWordStrBoxRenderer(System.IO.Stream! output, bool leaveOpen = false) -> void
+Tesseract.UpstreamInfo
+virtual Tesseract.CCMain.PageIterator.Begin() -> void
+virtual Tesseract.CCMain.PageIterator.IsAtBeginningOf(Tesseract.CCMain.PageIteratorLevel level) -> bool
+virtual Tesseract.CCMain.PageIterator.IsAtFinalElement(Tesseract.CCMain.PageIteratorLevel level, Tesseract.CCMain.PageIteratorLevel element) -> bool
+virtual Tesseract.CCMain.PageIterator.Next(Tesseract.CCMain.PageIteratorLevel level) -> bool
+virtual Tesseract.CCMain.PageIterator.RestartParagraph() -> void
+virtual Tesseract.CCMain.PageIterator.RestartRow() -> void
+virtual Tesseract.TessResultRenderer.BeginDocumentHandler() -> bool
+virtual Tesseract.TessResultRenderer.EndDocumentHandler() -> bool
+volatile Tesseract.CCMain.ETEXT_DESC.ocr_alive -> sbyte
+Tesseract.ModelDownloadProgress
+Tesseract.ModelDownloadProgress.BytesReceived.get -> long
+Tesseract.ModelDownloadProgress.BytesReceived.init -> void
+Tesseract.ModelDownloadProgress.Language.get -> string!
+Tesseract.ModelDownloadProgress.Language.init -> void
+Tesseract.ModelDownloadProgress.ModelDownloadProgress() -> void
+Tesseract.ModelDownloadProgress.ModelDownloadProgress(string! Language, long BytesReceived, long? TotalBytes) -> void
+Tesseract.ModelDownloadProgress.TotalBytes.get -> long?
+Tesseract.ModelDownloadProgress.TotalBytes.init -> void
+Tesseract.ModelSource
+Tesseract.ModelSource.Cache = 3 -> Tesseract.ModelSource
+Tesseract.ModelSource.Environment = 2 -> Tesseract.ModelSource
+Tesseract.ModelSource.Explicit = 0 -> Tesseract.ModelSource
+Tesseract.ModelSource.Package = 1 -> Tesseract.ModelSource
+Tesseract.ModelVariant
+Tesseract.ModelVariant.Best = 1 -> Tesseract.ModelVariant
+Tesseract.ModelVariant.Fast = 0 -> Tesseract.ModelVariant
+Tesseract.OcrModelStore
+Tesseract.OcrModelStore.AvailableLanguages(Tesseract.ModelVariant variant) -> System.Collections.Generic.IReadOnlyList<string!>!
+Tesseract.OcrModelStore.EnsureAsync(string! language, Tesseract.ModelVariant variant, System.IProgress<Tesseract.ModelDownloadProgress>? progress = null, System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<string!>!
+Tesseract.OcrModelStore.IsCached(string! language, Tesseract.ModelVariant variant) -> bool
+Tesseract.OcrModelStore.LoadAsync(string! languages, Tesseract.ModelVariant variant, System.IProgress<Tesseract.ModelDownloadProgress>? progress = null, System.Threading.CancellationToken ct = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Tesseract.OcrModel!>!
+Tesseract.OcrModelStore.OcrModelStore(string! cacheDirectory, System.Net.Http.HttpClient? httpClient = null) -> void
+Tesseract.OcrModelStore.OcrModelStore(Tesseract.OcrModelStoreOptions! options, System.Net.Http.HttpClient? httpClient = null) -> void
+Tesseract.OcrModelStore.Resolve(string! language, Tesseract.ModelVariant variant) -> Tesseract.ResolvedModel?
+Tesseract.OcrModelStoreOptions
+Tesseract.OcrModelStoreOptions.CacheDirectory.get -> string?
+Tesseract.OcrModelStoreOptions.CacheDirectory.set -> void
+Tesseract.OcrModelStoreOptions.ExplicitDirectories.get -> System.Collections.Generic.IList<string!>!
+Tesseract.OcrModelStoreOptions.OcrModelStoreOptions() -> void
+Tesseract.ResolvedModel
+Tesseract.ResolvedModel.Directory.get -> string!
+Tesseract.ResolvedModel.Directory.init -> void
+Tesseract.ResolvedModel.Path.get -> string!
+Tesseract.ResolvedModel.Path.init -> void
+Tesseract.ResolvedModel.ResolvedModel(string! Path, Tesseract.ModelSource Source, bool Verified, string! Directory) -> void
+Tesseract.ResolvedModel.Source.get -> Tesseract.ModelSource
+Tesseract.ResolvedModel.Source.init -> void
+Tesseract.ResolvedModel.Verified.get -> bool
+Tesseract.ResolvedModel.Verified.init -> void
+static Tesseract.OcrModelStore.DefaultCacheDirectory.get -> string!
+Tesseract.OcrLimit
+Tesseract.OcrLimit.ImageDimension = 1 -> Tesseract.OcrLimit
+Tesseract.OcrLimit.ImagePixels = 0 -> Tesseract.OcrLimit
+Tesseract.OcrLimit.InputBytes = 2 -> Tesseract.OcrLimit
+Tesseract.OcrLimit.ModelBytes = 3 -> Tesseract.OcrLimit
+Tesseract.OcrLimit.PageTimeout = 4 -> Tesseract.OcrLimit
+Tesseract.OcrLimit.Pages = 5 -> Tesseract.OcrLimit
+Tesseract.OcrLimitExceededException
+Tesseract.OcrLimitExceededException.Actual.get -> long
+Tesseract.OcrLimitExceededException.Allowed.get -> long
+Tesseract.OcrLimitExceededException.Limit.get -> Tesseract.OcrLimit
+Tesseract.OcrLimitExceededException.OcrLimitExceededException(Tesseract.OcrLimit limit, long actual, long allowed) -> void
+Tesseract.OcrLimits
+Tesseract.OcrLimits.MaxImageDimension.get -> int
+Tesseract.OcrLimits.MaxImageDimension.init -> void
+Tesseract.OcrLimits.MaxImagePixels.get -> long
+Tesseract.OcrLimits.MaxImagePixels.init -> void
+Tesseract.OcrLimits.MaxInputBytes.get -> long
+Tesseract.OcrLimits.MaxInputBytes.init -> void
+Tesseract.OcrLimits.MaxModelBytes.get -> long
+Tesseract.OcrLimits.MaxModelBytes.init -> void
+Tesseract.OcrLimits.MaxPages.get -> int
+Tesseract.OcrLimits.MaxPages.init -> void
+Tesseract.OcrLimits.PageTimeout.get -> System.TimeSpan
+Tesseract.OcrLimits.PageTimeout.init -> void
+Tesseract.OcrOptions.Limits.get -> Tesseract.OcrLimits!
+Tesseract.OcrOptions.Limits.init -> void
+static Tesseract.OcrLimits.Default.get -> Tesseract.OcrLimits!
+static Tesseract.OcrLimits.None.get -> Tesseract.OcrLimits!
+static Tesseract.OcrModel.Load(byte[]! traineddata, string! language, Tesseract.OcrLimits! limits) -> Tesseract.OcrModel!
+static Tesseract.OcrModel.Load(string! tessdataDir, Tesseract.OcrLimits! limits, params string![]! languages) -> Tesseract.OcrModel!
+static Tesseract.OcrModel.Load(System.IO.Stream! traineddata, string! language, Tesseract.OcrLimits! limits) -> Tesseract.OcrModel!

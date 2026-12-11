@@ -1,0 +1,78 @@
+@* BrowserOcr: fetches a model and an image from the app's own wwwroot, recognizes the image, shows the text.
+   The page is read by the CI check: #status gets "done" when the text is in #out. *@
+@using System
+@using System.Diagnostics
+@using System.IO
+@using System.Threading.Tasks
+@using Leptonica
+@using Tesseract
+@inject HttpClient Http
+@inject NavigationManager Navigation
+
+<h3>Tesseract.Managed in the browser</h3>
+<p>Image <input @bind="imageName" /> <button id="run" @onclick="RunAsync">Recognize</button></p>
+<p>Status: <span id="status">@status</span> <span id="timing">@timing</span></p>
+<pre id="out">@text</pre>
+
+@code {
+    private string imageName = "data/page.png";
+    private string status = "ready";
+    private string timing = "";
+    private string text = "";
+
+    protected override void OnInitialized()
+    {
+        // ?image=data/other.png picks another file of wwwroot (CI uses a small one for the interpreter reference).
+        string query = new Uri(Navigation.Uri).Query;
+
+        // No GPU in the browser: do not let Leptonica.Managed probe for one (?gpu=auto only for experiments).
+        LeptGpu.Mode = query.Contains("gpu=auto", StringComparison.Ordinal) ? GpuMode.Auto : GpuMode.CpuOnly;
+        foreach (string part in query.TrimStart('?').Split('&', StringSplitOptions.RemoveEmptyEntries))
+        {
+            if (part.StartsWith("image=", StringComparison.Ordinal))
+            {
+                imageName = Uri.UnescapeDataString(part.Substring(6));
+            }
+        }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            await RunAsync();
+        }
+    }
+
+    private async Task RunAsync()
+    {
+        try
+        {
+            status = "loading";
+            StateHasChanged();
+            byte[] modelBytes = await Http.GetByteArrayAsync("data/eng.traineddata");
+            byte[] imageBytes = await Http.GetByteArrayAsync(imageName);
+            await Task.Yield();
+
+            var watch = Stopwatch.StartNew();
+            OcrModel model = OcrModel.Load(modelBytes, "eng");
+            long loadMs = watch.ElapsedMilliseconds;
+            Console.WriteLine($"model loaded in {loadMs} ms, cores {Environment.ProcessorCount}, gpu mode {LeptGpu.Mode}");
+            using var engine = new OcrEngine(model);
+            Console.WriteLine("recognizing");
+            OcrPage page = engine.Recognize(new MemoryStream(imageBytes));
+            long totalMs = watch.ElapsedMilliseconds;
+
+            text = page.Text;
+            timing = $"model load {loadMs} ms, recognize {totalMs - loadMs} ms";
+            status = "done";
+            StateHasChanged();
+        }
+        catch (Exception exception)
+        {
+            text = exception.ToString();
+            status = "error";
+            StateHasChanged();
+        }
+    }
+}

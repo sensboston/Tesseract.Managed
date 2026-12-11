@@ -1,0 +1,15 @@
+# build output
+bin/
+obj/
+artifacts/
+*.user
+.vs/
+.idea/
+TestResults/
+node_modules/
+
+# English fast of the Tesseract.Managed package (fetched by tools/models/pack-models.sh --core)
+/src/Tesseract.Managed/models/
+
+# BrowserOcr data (copied by hand, see samples/BrowserOcr/README.md)
+/samples/BrowserOcr/wwwroot/data/

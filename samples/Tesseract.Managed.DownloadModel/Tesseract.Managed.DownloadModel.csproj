@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- A sample of OcrModelStore: gets a model into the per-user cache and prints the path. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFrameworks>net8.0;net10.0</TargetFrameworks>
+    <AssemblyName>tesseract-download-model</AssemblyName>
+    <RootNamespace>Tesseract.Samples.DownloadModel</RootNamespace>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Tesseract.Managed\Tesseract.Managed.csproj" />
+  </ItemGroup>
+
+</Project>

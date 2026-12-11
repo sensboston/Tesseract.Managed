@@ -1,0 +1,196 @@
+using System;
+using System.Collections.Concurrent;
+using System.Collections.Generic;
+using System.Collections.ObjectModel;
+using System.ComponentModel;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using Avalonia.Media;
+using Avalonia.Media.Imaging;
+using Avalonia.Threading;
+using Leptonica;
+using Tesseract.Managed.Reader.Import;
+using Tesseract.Managed.Reader.Views;
+
+namespace Tesseract.Managed.Reader;
+
+/// <summary>One entry of the thumbnail list.</summary>
+public sealed class PageItem : INotifyPropertyChanged
+{
+    private Bitmap? thumbnail_;
+    private string status_ = "";
+    private IBrush statusBrush_ = Brushes.Gray;
+    private double remaining_;
+    private bool running_;
+
+    public PageItem(int index)
+    {
+        Index = index;
+    }
+
+    public int Index { get; }
+
+    public string Label => (Index + 1).ToString();
+
+    public Bitmap? Thumbnail
+    {
+        get => thumbnail_;
+        set => Set(ref thumbnail_, value, nameof(Thumbnail));
+    }
+
+    public string Status
+    {
+        get => status_;
+        set => Set(ref status_, value, nameof(Status));
+    }
+
+    public IBrush StatusBrush
+    {
+        get => statusBrush_;
+        set => Set(ref statusBrush_, value, nameof(StatusBrush));
+    }
+
+    /// <summary>The part of the page that is not recognized yet in the current run, 0 to 1; 0 outside a run.</summary>
+    public double Remaining
+    {
+        get => remaining_;
+        set => Set(ref remaining_, value, nameof(Remaining));
+    }
+
+    /// <summary>The page is being recognized now.</summary>
+    public bool Running
+    {
+        get => running_;
+        set => Set(ref running_, value, nameof(Running));
+    }
+
+    public event PropertyChangedEventHandler? PropertyChanged;
+
+    private void Set<T>(ref T field, T value, string name)
+    {
+        field = value;
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
+    }
+}
+
+/// <summary>
+/// The book that is open: the source of the pages, the list for the UI and the results of the recognition (per page).
+/// </summary>
+public sealed class BookSession : IDisposable
+{
+    // Twice the width on the screen, so that the thumbnails are sharp on a display with 200% scaling too.
+    private const int ThumbnailWidth = 220;
+
+    private readonly CancellationTokenSource thumbnailsCancel_ = new();
+
+    private readonly bool thumbnails_;
+
+    // 1 for the pages whose thumbnail is made or being made.
+    private readonly int[] thumbnailStarted_;
+
+    /// <param name="source">The pages.</param>
+    /// <param name="thumbnails">Make the thumbnails of the pages; a batch run (nobody sees the window) makes none.</param>
+    public BookSession(IPageSource source, bool thumbnails = true)
+    {
+        // Every read of a page (the viewer, the recognition, the thumbnails) makes the thumbnail if it is not there yet, so
+        // the image of a big page is decoded once for both.
+        thumbnails_ = thumbnails;
+        Source = thumbnails ? new ThumbnailingSource(source, this) : source;
+        thumbnailStarted_ = new int[source.PageCount];
+        Title = source.Name;
+        for (int i = 0; i < source.PageCount; i++)
+        {
+            Items.Add(new PageItem(i));
+        }
+    }
+
+    /// <summary>The pages of the book.</summary>
+    public IPageSource Source { get; }
+
+    /// <summary>The title of the book; the user can edit it before export.</summary>
+    public string Title { get; set; }
+
+    public ObservableCollection<PageItem> Items { get; } = new();
+
+    /// <summary>The recognized pages by index.</summary>
+    public ConcurrentDictionary<int, OcrPage> Results { get; } = new();
+
+    /// <summary>The languages that the results were recognized with.</summary>
+    public string ResultLanguages { get; set; } = "";
+
+    /// <summary>
+    /// Makes the thumbnails one after the other on a thread of its own (the thread pool is busy while the book is recognized)
+    /// and sets them on the items. Pages that were read for another reason already have theirs.
+    /// </summary>
+    public void StartThumbnails()
+    {
+        if (!thumbnails_)
+        {
+            return;
+        }
+        CancellationToken token = thumbnailsCancel_.Token;
+        var thread = new Thread(() =>
+        {
+            foreach (PageItem item in Items)
+            {
+                if (token.IsCancellationRequested)
+                {
+                    return;
+                }
+                if (Volatile.Read(ref thumbnailStarted_[item.Index]) != 0)
+                {
+                    continue;
+                }
+                try
+                {
+                    Source.GetPage(item.Index);
+                }
+                catch (Exception e) when (e is ImportException or InvalidOperationException)
+                {
+                    Dispatcher.UIThread.Post(() => item.Status = "no image");
+                }
+            }
+        })
+        { IsBackground = true, Name = "Thumbnails" };
+        thread.Start();
+    }
+
+    private void MakeThumbnail(int index, Pix page)
+    {
+        if (Interlocked.Exchange(ref thumbnailStarted_[index], 1) != 0)
+        {
+            return;
+        }
+        float scale = Math.Min(1f, (float)ThumbnailWidth / page.Width);
+        Pix small = scale < 1f ? page.ConvertTo8(false).Scale(scale, scale) : page;
+        WriteableBitmap bitmap = PixBitmap.ToBitmap(small);
+        PageItem item = Items[index];
+        Dispatcher.UIThread.Post(() => item.Thumbnail = bitmap);
+    }
+
+    // The source of the book that makes the thumbnail of each page it reads.
+    private sealed class ThumbnailingSource(IPageSource inner, BookSession book) : IPageSource
+    {
+        public string Name => inner.Name;
+
+        public string Description => inner.Description;
+
+        public int PageCount => inner.PageCount;
+
+        public Pix GetPage(int index)
+        {
+            Pix page = inner.GetPage(index);
+            book.MakeThumbnail(index, page);
+            return page;
+        }
+
+        public void Dispose() => inner.Dispose();
+    }
+
+    public void Dispose()
+    {
+        thumbnailsCancel_.Cancel();
+        Source.Dispose();
+    }
+}

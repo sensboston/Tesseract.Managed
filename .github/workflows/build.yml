@@ -1,0 +1,35 @@
+name: build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: |
+            8.0.x
+            10.0.x
+      - name: Build
+        run: dotnet build Tesseract.Managed.slnx -c Release
+      - name: Run a sample
+        shell: bash
+        run: |
+          dotnet run --project samples/HelloOcr -c Release --no-build | tee hello.txt
+          grep -q "12 point text" hello.txt
+      - name: Pack
+        if: matrix.os == 'ubuntu-latest'
+        run: |
+          tools/models/pack-models.sh --core
+          dotnet pack src/Tesseract.Managed -c Release -o package

@@ -1,0 +1,45 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFrameworks>net8.0;net10.0</TargetFrameworks>
+    <AssemblyName>tesseract-managed</AssemblyName>
+    <RootNamespace>Tesseract.Cli</RootNamespace>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <!-- NativeAOT is a publish option, not the default build:
+       dotnet publish samples/Tesseract.Managed.Cli -c Release -r win-x64 -p:PublishAot=true -f net10.0 -->
+  <PropertyGroup Condition="'$(PublishAot)' == 'true'">
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <!-- The GPU path of Leptonica.Managed (ILGPU) is of no use to a command line tool: drop it from the output. -->
+    <LeptonicaGpuSupport>false</LeptonicaGpuSupport>
+  </PropertyGroup>
+
+  <!-- NativeAOT targets baseline x64 by default, so the code would pick the portable float kernel
+       instead of the AVX2/FMA one that the JIT picks. Allow the same instruction sets. -->
+  <PropertyGroup Condition="'$(PublishAot)' == 'true' and $(RuntimeIdentifier.EndsWith('-x64'))">
+    <IlcInstructionSet>x86-64-v3</IlcInstructionSet>
+  </PropertyGroup>
+
+  <!-- Opt-in static PGO for NativeAOT: -p:TesseractAotProfile=/path/app.mibc
+       (made with dotnet-pgo create-mibc from a trace of the JIT build).
+       ILC reads the profile through the MibcFile item (the mibc option of ILC) and IlcPgoOptimize turns the use on. -->
+  <PropertyGroup Condition="'$(PublishAot)' == 'true' and '$(TesseractAotProfile)' != ''">
+    <IlcPgoOptimize>true</IlcPgoOptimize>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(PublishAot)' == 'true' and '$(TesseractAotProfile)' != ''">
+    <MibcFile Include="$(TesseractAotProfile)" />
+  </ItemGroup>
+
+  <!-- Opt-in ILC switches for experiments: -p:TesseractAotSpeed=true (OptimizationPreference=Speed);
+       the instruction set is replaced on the command line, for example -p:IlcInstructionSet=native. -->
+  <PropertyGroup Condition="'$(PublishAot)' == 'true' and '$(TesseractAotSpeed)' == 'true'">
+    <OptimizationPreference>Speed</OptimizationPreference>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Tesseract.Managed\Tesseract.Managed.csproj" />
+  </ItemGroup>
+
+</Project>

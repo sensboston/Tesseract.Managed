@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- A sample of the .NET facade (OcrModel, OcrEngine): recognize one file, print the text and the words with confidences. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFrameworks>net8.0;net10.0</TargetFrameworks>
+    <AssemblyName>tesseract-facade-console</AssemblyName>
+    <RootNamespace>Tesseract.Samples.FacadeConsole</RootNamespace>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Tesseract.Managed\Tesseract.Managed.csproj" />
+  </ItemGroup>
+
+</Project>

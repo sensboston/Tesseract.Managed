@@ -1,0 +1,78 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Tesseract.Managed Reader: a desktop sample that turns a scanned book (PDF, DjVu, a folder of images) into an
+       FB2, EPUB or DOCX file. Built on the public API of the library only. -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <AssemblyName>tesseract-reader</AssemblyName>
+    <RootNamespace>Tesseract.Managed.Reader</RootNamespace>
+    <IsPackable>false</IsPackable>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>Assets\icon.ico</ApplicationIcon>
+    <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
+    <!-- The controls of the XAML files are looked up by name in the code behind. -->
+    <AvaloniaNameGeneratorIsEnabled>false</AvaloniaNameGeneratorIsEnabled>
+    <!-- The engines share nothing, so concurrent GC only adds pauses (see OcrEnginePool). Server GC collects on all
+         cores while the pages are recognized on all of them. Its dynamic adaptation (DATAS) stays on: a whole book on
+         an i7-3770 with 8 threads (Rymkevich, 174 pages) takes 73.6 s against about 80 s with workstation GC, with the
+         peak memory at 1.1-1.4 GB; turning DATAS off gains about 4% more but raises the peak to about 1.9 GB. -->
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
+    <ServerGarbageCollection>true</ServerGarbageCollection>
+  </PropertyGroup>
+
+  <!-- The network outputs of a text line are a few hundred kilobytes and live for one line. Above the default threshold
+       (85 000 bytes) they went to the large object heap; with 4 MB they stay in the young generation. A whole book on an
+       i7-3770 with 8 threads: 78.2 s instead of 81.1 s (mean of six runs each). -->
+  <ItemGroup>
+    <RuntimeHostConfigurationOption Include="System.GC.LOHThreshold" Value="4194304" />
+  </ItemGroup>
+
+  <!-- Trimming (tools/publish-reader.sh with TRIM=true) cuts the framework down; the libraries of the app are left whole
+       (partial mode), because ILGPU of Leptonica.Managed and the PDF and DjVu readers use reflection. -->
+  <PropertyGroup Condition="'$(PublishTrimmed)' == 'true'">
+    <TrimMode>partial</TrimMode>
+    <TrimmerSingleWarn>true</TrimmerSingleWarn>
+    <WarningsNotAsErrors>$(WarningsNotAsErrors);IL2104;IL2026;IL2072;IL2075;IL2087;IL3050</WarningsNotAsErrors>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <AvaloniaResource Include="Assets\icon.png" />
+    <AvaloniaResource Include="Assets\warmup.png" />
+  </ItemGroup>
+
+  <!-- ReaderFromPackages=true takes Tesseract.Managed and the models from the NuGet packages (Tesseract.Managed with
+       English fast, Tesseract.Managed.Models.Set.US.Short with English best and Russian and Spanish fast and best), as an
+       application outside this repository would; the models are copied to tessdata/fast and tessdata/best next to the
+       program. Otherwise the library is the project of this repository; ReaderModels=DIR (a folder with eng.traineddata
+       and rus.traineddata) copies those two models to tessdata next to the program. -->
+  <PropertyGroup>
+    <ReaderFromPackages Condition="'$(ReaderFromPackages)' == ''">false</ReaderFromPackages>
+    <TesseractModels>both</TesseractModels>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(ReaderFromPackages)' == 'true'">
+    <PackageReference Include="Tesseract.Managed" />
+    <PackageReference Include="Tesseract.Managed.Models.Set.US.Short" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(ReaderFromPackages)' != 'true'">
+    <ProjectReference Include="..\..\..\src\Tesseract.Managed\Tesseract.Managed.csproj" />
+    <None Include="$(ReaderModels)/eng.traineddata;$(ReaderModels)/rus.traineddata"
+          Condition="'$(ReaderModels)' != '' And Exists('$(ReaderModels)/eng.traineddata') And Exists('$(ReaderModels)/rus.traineddata')"
+          Link="tessdata\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="Never" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Avalonia" />
+    <PackageReference Include="Avalonia.Desktop" />
+    <PackageReference Include="Avalonia.Themes.Fluent" />
+    <PackageReference Include="Avalonia.Fonts.Inter" />
+    <PackageReference Include="Leptonica.Managed" />
+    <PackageReference Include="OfficeIMO.DjVu" />
+    <PackageReference Include="PdfPig" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Tesseract.Managed.Reader.Document\Tesseract.Managed.Reader.Document.csproj" />
+  </ItemGroup>
+
+</Project>

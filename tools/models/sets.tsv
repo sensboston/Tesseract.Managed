@@ -1,0 +1,13 @@
+# The set packages Tesseract.Managed.Models.Set.<name> (and All): meta-packages that only depend on language packages.
+# English fast is in Tesseract.Managed itself; the eng package adds English best.
+# name	title	languages (space separated)
+US.Short	United States, short	eng spa rus
+US.Large	United States, large	eng spa chi_sim chi_tra fil vie ara fra kor rus hat por hin deu
+WesternEurope	Western Europe	eng fra deu spa ita por nld cat glg eus dan swe nor fin isl gle cym gla bre fry ltz oci cos mlt fao
+EasternEurope	Eastern Europe	eng rus ukr bel bul srp srp_latn mkd pol ces slk slv hrv bos hun ron sqi ell est lav lit
+EastAsia	East Asia	eng chi_sim chi_tra chi_sim_vert chi_tra_vert jpn jpn_vert kor kor_vert vie mon
+SouthAsia	South Asia	eng hin ben tam tel kan mal mar guj pan ori asm nep sin urd san
+SoutheastAsia	Southeast Asia	eng tha lao khm mya ind msa fil jav sun ceb
+MiddleEast	Middle East	eng ara fas heb tur aze kmr pus syr yid div snd uig
+Africa	Africa	eng afr amh tir swa yor fra por ara
+Historic	Historic scripts and languages	lat grc enm frm ita_old spa_old kat_old deu_latf

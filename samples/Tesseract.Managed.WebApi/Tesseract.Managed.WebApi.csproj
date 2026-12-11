@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <!-- A sample of the .NET facade in a server: POST an image, get the OcrPage as JSON. One OcrModel and one OcrEnginePool
+       for the whole process. Server GC and no concurrent GC are the settings that the pool recommends for throughput. -->
+  <PropertyGroup>
+    <TargetFrameworks>net8.0;net10.0</TargetFrameworks>
+    <AssemblyName>tesseract-webapi</AssemblyName>
+    <RootNamespace>Tesseract.Samples.WebApi</RootNamespace>
+    <IsPackable>false</IsPackable>
+    <ServerGarbageCollector>true</ServerGarbageCollector>
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Tesseract.Managed\Tesseract.Managed.csproj" />
+  </ItemGroup>
+
+</Project>

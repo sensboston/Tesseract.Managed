@@ -1,0 +1,39 @@
+<Project Sdk="Microsoft.NET.Sdk.BlazorWebAssembly">
+
+  <!-- Smallest browser sample: Blazor WebAssembly standalone, one component, no JavaScript of our own and no unsafe code.
+       (The plain wasmbrowser template needs JSExport, whose generated code is unsafe.)
+       Needs the data files in wwwroot/data (see README.md). -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>Samples.BrowserOcr</RootNamespace>
+    <IsPackable>false</IsPackable>
+    <WasmEnableSIMD>true</WasmEnableSIMD>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <BlazorEnableCompression>true</BlazorEnableCompression>
+    <EnableTrimAnalyzer>true</EnableTrimAnalyzer>
+    <EnableAotAnalyzer>true</EnableAotAnalyzer>
+    <WarningsNotAsErrors>$(WarningsNotAsErrors);IL2104;IL3053;IL3000;IL3002</WarningsNotAsErrors>
+  </PropertyGroup>
+
+  <!-- AOT compiled wasm (needs the wasm-tools workload): dotnet publish -c Release -p:WasmAot=true -->
+  <PropertyGroup Condition="'$(WasmAot)' == 'true'">
+    <RunAOTCompilation>true</RunAOTCompilation>
+  </PropertyGroup>
+
+  <!-- ILGPU (a dependency of Leptonica.Managed, never called here: the GPU mode is CpuOnly) is big and slow to AOT compile.
+       It stays IL and is interpreted if it is ever used; the AOT compiler still needs it to read Leptonica.Managed.
+       -p:WasmAotIlgpu=true compiles it too (for the timing report). -->
+  <Target Name="SkipIlgpuAot" BeforeTargets="_WasmAotCompileApp" Condition="'$(RunAOTCompilation)' == 'true' and '$(WasmAotIlgpu)' != 'true'">
+    <ItemGroup>
+      <_WasmAssembliesInternal Condition="'%(Filename)' == 'ILGPU' or '%(Filename)' == 'ILGPU.Algorithms'">
+        <AOT_InternalForceToInterpret>true</AOT_InternalForceToInterpret>
+      </_WasmAssembliesInternal>
+    </ItemGroup>
+  </Target>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly" />
+    <ProjectReference Include="..\..\src\Tesseract.Managed\Tesseract.Managed.csproj" />
+  </ItemGroup>
+
+</Project>

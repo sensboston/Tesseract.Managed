@@ -1,0 +1,59 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFrameworks>net8.0;net10.0</TargetFrameworks>
+    <RootNamespace>Tesseract</RootNamespace>
+    <IsAotCompatible>true</IsAotCompatible>
+    <IsTrimmable>true</IsTrimmable>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <!-- RS0026: the layer 1 API mirrors upstream overloads with default arguments (Init, ProcessPages, ...). -->
+    <NoWarn>$(NoWarn);RS0026</NoWarn>
+    <PackageId>Tesseract.Managed</PackageId>
+    <Version>1.0.0</Version>
+    <Description>A fully managed C# port of the Tesseract OCR engine 5.5.5 (LSTM). No P/Invoke and no native binaries: runs with NativeAOT, trimming and in the browser (WebAssembly).</Description>
+    <PackageTags>tesseract;ocr;text-recognition;lstm;hocr;alto;pdf;document;scan;managed;aot;wasm</PackageTags>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageIcon>icon.png</PackageIcon>
+    <PackageReleaseNotes>https://github.com/sensboston/Tesseract.Managed/blob/main/CHANGELOG.md</PackageReleaseNotes>
+    <IncludeSymbols>true</IncludeSymbols>
+    <SymbolPackageFormat>snupkg</SymbolPackageFormat>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Leptonica.Managed" />
+    <PackageReference Include="Microsoft.CodeAnalysis.PublicApiAnalyzers" PrivateAssets="all" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- NativeAOT consumers get the static PGO profile through buildTransitive (see the targets file). -->
+    <None Include="buildTransitive/Tesseract.Managed.targets" Pack="true" PackagePath="buildTransitive/" />
+    <None Include="profile/tesseract.mibc" Pack="true" PackagePath="buildTransitive/" />
+    <None Include="PACKAGE.md" Pack="true" PackagePath="/README.md" />
+    <!-- English of tessdata_fast, copied next to the application by the targets file (tools/models/pack-models.sh with the core switch
+         puts it here; it is not in git). -->
+    <None Include="models/fast/eng.traineddata" Pack="true" PackagePath="tessdata/fast/" Visible="false" />
+    <None Include="icon.png" Pack="true" PackagePath="/" />
+    <None Include="../../THIRD-PARTY-NOTICES.txt" Pack="true" PackagePath="/" Visible="false" />
+    <None Include="../../licenses/Arm-logf-MIT.txt" Pack="true" PackagePath="licenses/" />
+    <None Include="../../licenses/Arm-expf-MIT.txt" Pack="true" PackagePath="licenses/" />
+    <None Include="../../licenses/CORE-MATH-MIT.txt" Pack="true" PackagePath="licenses/" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The sizes and hashes of the models of OcrModelStore (made by tools/models/make-manifest.sh). -->
+    <EmbeddedResource Include="Facade/ModelManifest.tsv" LogicalName="Tesseract.ModelManifest.tsv" />
+  </ItemGroup>
+
+  <Target Name="CheckEnglishModel" BeforeTargets="GenerateNuspec">
+    <Error Condition="!Exists('$(MSBuildProjectDirectory)/models/fast/eng.traineddata')"
+           Text="models/fast/eng.traineddata is missing: run tools/models/pack-models.sh --core before dotnet pack." />
+  </Target>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Tesseract.Managed.Tests" />
+    <InternalsVisibleTo Include="Tesseract.Managed.Perf" />
+    <InternalsVisibleTo Include="Tesseract.Managed.Benchmarks" />
+    <InternalsVisibleTo Include="Tesseract.Managed.Fuzz" />
+  </ItemGroup>
+
+</Project>

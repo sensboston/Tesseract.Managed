@@ -1,0 +1,97 @@
+name: release
+
+# A tag v<version> on a commit of main that passed the build workflow publishes the package Tesseract.Managed of that
+# version to nuget.org (trusted publishing, no stored key) and makes a GitHub release with the changelog entry.
+# A tag models-v<version> publishes the model packages (tools/models/pack-models.sh, version = the tessdata release).
+
+on:
+  push:
+    tags: ['v*', 'models-v*']
+
+jobs:
+  publish:
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      id-token: write
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: |
+            8.0.x
+            10.0.x
+      - name: Check the version
+        shell: bash
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          grep -q "^## $version\$" CHANGELOG.md || { echo "CHANGELOG.md has no entry for $version"; exit 1; }
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+      - name: English model of the package
+        run: tools/models/pack-models.sh --core
+      - name: Pack
+        run: dotnet pack src/Tesseract.Managed -c Release -o package -p:ContinuousIntegrationBuild=true
+      - name: Check the package
+        shell: bash
+        run: |
+          ls -l package
+          test -f "package/Tesseract.Managed.$VERSION.nupkg" || { echo "no package for version $VERSION"; exit 1; }
+          test -f "package/Tesseract.Managed.$VERSION.snupkg" || { echo "no symbol package for version $VERSION"; exit 1; }
+      - name: NuGet login
+        uses: NuGet/login@v1
+        id: login
+        with:
+          user: sensboston
+      - name: Push to nuget.org
+        run: dotnet nuget push "package/*.nupkg" --api-key ${{ steps.login.outputs.NUGET_API_KEY }} --source https://api.nuget.org/v3/index.json --skip-duplicate
+      - name: GitHub release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          awk -v v="## $VERSION" '$0 == v {on = 1; next} /^## / {on = 0} on' CHANGELOG.md > notes.md
+          {
+            echo
+            echo '```'
+            echo "dotnet add package Tesseract.Managed --version $VERSION"
+            echo '```'
+          } >> notes.md
+          gh release create "$GITHUB_REF_NAME" package/* --title "Tesseract.Managed $VERSION" --notes-file notes.md
+
+  models:
+    if: startsWith(github.ref, 'refs/tags/models-v')
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    permissions:
+      id-token: write
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Pack the model packages
+        shell: bash
+        run: |
+          version="${GITHUB_REF_NAME#models-v}"
+          MODELS_VERSION="$version" tools/models/pack-models.sh --out package
+          ls package | wc -l
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+      - name: NuGet login
+        uses: NuGet/login@v1
+        id: login
+        with:
+          user: sensboston
+      - name: Push to nuget.org
+        shell: bash
+        run: |
+          # The language packages first: the sets and All depend on them.
+          for f in package/*.nupkg; do
+            case "$f" in *Models.Set.*|*Models.All.*) continue ;; esac
+            dotnet nuget push "$f" --api-key ${{ steps.login.outputs.NUGET_API_KEY }} --source https://api.nuget.org/v3/index.json --skip-duplicate
+          done
+          for f in package/*Models.Set.*.nupkg package/*Models.All.*.nupkg; do
+            dotnet nuget push "$f" --api-key ${{ steps.login.outputs.NUGET_API_KEY }} --source https://api.nuget.org/v3/index.json --skip-duplicate
+          done

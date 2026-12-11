@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The document model, the builder (OcrPage -> Book) and the exporters (FB2, EPUB, DOCX) of the Reader sample. No UI. -->
+  <PropertyGroup>
+    <TargetFrameworks>net8.0;net10.0</TargetFrameworks>
+    <RootNamespace>Tesseract.Managed.Reader.Document</RootNamespace>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="DocumentFormat.OpenXml" />
+    <PackageReference Include="SearchPioneer.Lingua" />
+    <PackageReference Include="Leptonica.Managed" />
+    <PackageReference Include="PdfPig" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Tesseract.Managed.Reader.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\src\Tesseract.Managed\Tesseract.Managed.csproj" Condition="'$(ReaderFromPackages)' != 'true'" />
+    <PackageReference Include="Tesseract.Managed" Condition="'$(ReaderFromPackages)' == 'true'" />
+  </ItemGroup>
+
+</Project>

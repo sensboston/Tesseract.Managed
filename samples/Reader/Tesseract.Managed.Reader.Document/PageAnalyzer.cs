@@ -1,0 +1,477 @@
+// The analysis of one page: the blocks of the OcrPage tree in reading order become paragraphs, pictures and tables.
+// Headings, alignment and indents are decided from the geometry of the lines; the sizes are measured in the pixels of the
+// page image and converted with the resolution.
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Leptonica;
+using Tesseract.CCStruct;
+
+namespace Tesseract.Managed.Reader.Document;
+
+internal static class PageAnalyzer
+{
+    // The size of the line box of body text when the page gives nothing to measure: 10 pt.
+    private const double DefaultBodyPoints = 10.0;
+
+    // A heading is this many times higher than the body lines (the spec: at least 1.35).
+    private const double HeadingRatio = 1.35;
+
+    // ... and a level 1 heading this many times.
+    private const double TopHeadingRatio = 1.6;
+
+    // One block of the page with the numbers that the later steps need.
+    private sealed class Item
+    {
+        internal Block Block = null!;
+        internal OcrParagraph? Source;
+        internal PolyBlockType Type;
+        internal double LineHeight;
+        internal int LineCount;
+        internal bool AllBold;
+        internal bool IsListItem;
+        internal ParagraphJustification Justification;
+        internal List<OcrLine> Lines = new List<OcrLine>();
+        internal bool Consumed;
+    }
+
+    internal static int DpiOf(OcrPage ocr) => ocr.Resolution > 0 ? ocr.Resolution : 300;
+
+    // The line heights (pixels) of the body-like paragraphs (three lines or more) of a page; all lines if there are none.
+    internal static List<double> BodyLineHeights(OcrPage ocr)
+    {
+        var body = new List<double>();
+        var all = new List<double>();
+        foreach (OcrBlock block in ocr.Blocks)
+        {
+            if (!IsTextType(block.Type))
+            {
+                continue;
+            }
+            foreach (OcrParagraph paragraph in block.Paragraphs)
+            {
+                foreach (OcrLine line in paragraph.Lines)
+                {
+                    all.Add(line.Bounds.Height);
+                    if (paragraph.Lines.Count >= 3)
+                    {
+                        body.Add(line.Bounds.Height);
+                    }
+                }
+            }
+        }
+        return body.Count > 0 ? body : all;
+    }
+
+    // The body line height of a book in inches: the median over the body lines of all pages; 0 if there are none.
+    internal static double ReferenceInches(IEnumerable<OcrPage> pages)
+    {
+        var heights = new List<double>();
+        foreach (OcrPage ocr in pages)
+        {
+            double dpi = DpiOf(ocr);
+            foreach (double h in BodyLineHeights(ocr))
+            {
+                heights.Add(h / dpi);
+            }
+        }
+        return TextUtil.Median(heights);
+    }
+
+    /// <summary>Analyzes a page.<paramref name="referenceInches"/> is the body line height of the book in inches, 0 for the page's own.</summary>
+    internal static Page Analyze(int index, BuilderPage page, BuilderOptions options, double referenceInches = 0)
+    {
+        OcrPage ocr = page.Ocr;
+        int dpi = DpiOf(ocr);
+        double reference = referenceInches * dpi;
+        if (reference <= 0)
+        {
+            double own = TextUtil.Median(BodyLineHeights(ocr));
+            reference = own > 0 ? own : DefaultBodyPoints / 72.0 * dpi * 1.0;
+        }
+
+        // Pass 1: one item per paragraph, picture or table.
+        var items = new List<Item>();
+        Pix? image = null;
+        bool imageLoaded = false;
+        Func<Pix?> getImage = () =>
+        {
+            if (!imageLoaded)
+            {
+                image = page.LoadImage();
+                imageLoaded = true;
+            }
+            return image;
+        };
+        foreach (OcrBlock block in ocr.Blocks)
+        {
+            if (IsTextType(block.Type))
+            {
+                foreach (OcrParagraph paragraph in block.Paragraphs)
+                {
+                    Item? item = TextItem(index, block.Type, paragraph);
+                    if (item != null)
+                    {
+                        items.Add(item);
+                    }
+                }
+            }
+            else if (block.Type == PolyBlockType.PT_TABLE)
+            {
+                Item? item = TableItem(index, block, options, ocr, getImage);
+                if (item != null)
+                {
+                    items.Add(item);
+                }
+            }
+            else if (IsImageType(block.Type))
+            {
+                Item? item = PictureItem(index, block.Bounds, options, ocr, getImage, block.Type);
+                if (item != null)
+                {
+                    items.Add(item);
+                }
+            }
+        }
+
+        // The extent of the body text, for the alignment.
+        double bodyLeft = double.MaxValue;
+        double bodyRight = double.MinValue;
+        foreach (Item item in items.Where(i => i.Source != null && i.LineCount >= 3))
+        {
+            bodyLeft = Math.Min(bodyLeft, item.Source!.Bounds.Left);
+            bodyRight = Math.Max(bodyRight, item.Source.Bounds.Right);
+        }
+        if (bodyLeft > bodyRight)
+        {
+            bodyLeft = 0;
+            bodyRight = ocr.Width;
+        }
+
+        // Pictures take their captions.
+        for (int i = 0; i < items.Count; i++)
+        {
+            if (items[i].Block is Picture)
+            {
+                TakeCaption(items, i, reference);
+            }
+        }
+
+        // Pass 2: the paragraphs with their styles.
+        var blocks = new List<Block>();
+        for (int i = 0; i < items.Count; i++)
+        {
+            Item item = items[i];
+            if (item.Consumed)
+            {
+                continue;
+            }
+            if (item.Source == null)
+            {
+                blocks.Add(item.Block);
+                continue;
+            }
+            Item? next = null;
+            for (int j = i + 1; j < items.Count; j++)
+            {
+                if (!items[j].Consumed)
+                {
+                    next = items[j];
+                    break;
+                }
+            }
+            blocks.Add(MakeParagraph(index, item, next, ocr, options, reference, bodyLeft, bodyRight, dpi));
+        }
+        return new Page(index, ocr.Width, ocr.Height, dpi, blocks);
+    }
+
+    private static bool IsTextType(PolyBlockType type) =>
+        type == PolyBlockType.PT_FLOWING_TEXT || type == PolyBlockType.PT_HEADING_TEXT ||
+        type == PolyBlockType.PT_PULLOUT_TEXT || type == PolyBlockType.PT_VERTICAL_TEXT ||
+        type == PolyBlockType.PT_CAPTION_TEXT || type == PolyBlockType.PT_INLINE_EQUATION ||
+        type == PolyBlockType.PT_UNKNOWN;
+
+    private static bool IsImageType(PolyBlockType type) =>
+        type == PolyBlockType.PT_FLOWING_IMAGE || type == PolyBlockType.PT_HEADING_IMAGE ||
+        type == PolyBlockType.PT_PULLOUT_IMAGE || type == PolyBlockType.PT_EQUATION;
+
+    private static Rect ToRect(OcrRect r) => new Rect(r.Left, r.Top, r.Width, r.Height);
+
+    // An item for a paragraph of the engine; the block is made in pass 2.
+    private static Item? TextItem(int index, PolyBlockType type, OcrParagraph paragraph)
+    {
+        var lines = paragraph.Lines.Where(l => l.Text.Trim().Length > 0).ToList();
+        if (lines.Count == 0)
+        {
+            return null;
+        }
+        var item = new Item
+        {
+            Source = paragraph,
+            Type = type,
+            Lines = lines,
+            LineCount = lines.Count,
+            LineHeight = TextUtil.Median(lines.Select(l => (double)l.Bounds.Height).ToList()),
+            IsListItem = paragraph.IsListItem,
+            Justification = paragraph.Justification,
+        };
+        var words = lines.SelectMany(l => l.Words).Where(w => w.Text.Trim().Length > 0).ToList();
+        item.AllBold = words.Count > 0 && words.All(w => w.Font.IsBold);
+        item.Block = new Paragraph(index, ToRect(paragraph.Bounds), new ParagraphStyle(0, Alignment.Left, false),
+                                   Array.Empty<Span>());
+        return item;
+    }
+
+    private static Item? TableItem(int index, OcrBlock block, BuilderOptions options, OcrPage ocr, Func<Pix?> getImage)
+    {
+        var words = block.Paragraphs.SelectMany(p => p.Lines).SelectMany(l => l.Words).ToList();
+        IReadOnlyList<IReadOnlyList<string>>? rows = TableBuilder.TryBuild(words);
+        if (rows != null)
+        {
+            return new Item { Block = new Table(index, ToRect(block.Bounds), rows), Type = block.Type };
+        }
+        // The words do not form a grid: the table stays a picture.
+        return PictureItem(index, block.Bounds, options, ocr, getImage, block.Type);
+    }
+
+    private static Item? PictureItem(int index, OcrRect bounds, BuilderOptions options, OcrPage ocr, Func<Pix?> getImage,
+                                     PolyBlockType type)
+    {
+        if (bounds.Width < options.MinPictureSide || bounds.Height < options.MinPictureSide)
+        {
+            return null;
+        }
+        Pix? pix = getImage();
+        if (pix == null)
+        {
+            return null;
+        }
+        // The image may be of another size than the one the engine saw (a scaled copy): scale the box.
+        double scaleX = ocr.Width > 0 ? (double)pix.Width / ocr.Width : 1.0;
+        double scaleY = ocr.Height > 0 ? (double)pix.Height / ocr.Height : 1.0;
+        int x = (int)Math.Round(bounds.Left * scaleX);
+        int y = (int)Math.Round(bounds.Top * scaleY);
+        int w = Math.Max(1, (int)Math.Round(bounds.Width * scaleX));
+        int h = Math.Max(1, (int)Math.Round(bounds.Height * scaleY));
+        Pix? clip = pix.ClipRectangle(Box.Create(x, y, w, h), out _);
+        if (clip == null)
+        {
+            return null;
+        }
+        byte[] png = Pix.WriteMem(clip, L.IFF_PNG);
+        return new Item
+        {
+            Block = new Picture(index, ToRect(bounds), png, clip.Width, clip.Height, null),
+            Type = type,
+        };
+    }
+
+    // A caption of a picture: the paragraph just below (or above) that is a caption block, or starts with a caption word,
+    // is short, and lies within a couple of body lines of the picture, over the same columns.
+    private static void TakeCaption(List<Item> items, int pictureIndex, double reference)
+    {
+        var picture = (Picture)items[pictureIndex].Block;
+        foreach (int candidate in new[] { pictureIndex + 1, pictureIndex - 1 })
+        {
+            if (candidate < 0 || candidate >= items.Count)
+            {
+                continue;
+            }
+            Item item = items[candidate];
+            if (item.Source == null || item.Consumed || item.LineCount > 4)
+            {
+                continue;
+            }
+            string text = string.Join(" ", item.Lines.Select(l => l.Text.Trim()));
+            bool captionLike = item.Type == PolyBlockType.PT_CAPTION_TEXT || HasCaptionWord(text);
+            if (!captionLike)
+            {
+                continue;
+            }
+            Rect b = picture.Bounds;
+            Rect c = ToRect(item.Source.Bounds);
+            int gap = c.Top >= b.Top ? c.Top - (b.Top + b.Height) : b.Top - (c.Top + c.Height);
+            int overlap = Math.Min(b.Left + b.Width, c.Left + c.Width) - Math.Max(b.Left, c.Left);
+            int narrower = Math.Min(b.Width, c.Width);
+            if (gap > 2.5 * reference || overlap < 0.4 * narrower)
+            {
+                continue;
+            }
+            items[pictureIndex].Block = picture with { Caption = text };
+            item.Consumed = true;
+            return;
+        }
+    }
+
+    private static readonly string[] CaptionWords =
+    {
+        "figure", "fig.", "fig ", "picture", "photo", "image", "abb.", "abbildung", "рис.", "рис ", "рисунок", "фото",
+        "figura", "figure ", "illustration", "plate",
+    };
+
+    private static bool HasCaptionWord(string text)
+    {
+        string lower = text.TrimStart().ToLowerInvariant();
+        return CaptionWords.Any(w => lower.StartsWith(w, StringComparison.Ordinal));
+    }
+
+    // Pass 2 for a paragraph: spans, style, heading level.
+    private static Block MakeParagraph(int index, Item item, Item? next, OcrPage ocr, BuilderOptions options, double reference,
+                                       double bodyLeft, double bodyRight, int dpi)
+    {
+        OcrParagraph source = item.Source!;
+        double ratio = reference > 0 ? item.LineHeight / reference : 1.0;
+        double sizePt = Math.Round(item.LineHeight * 72.0 / dpi * 2.0) / 2.0;
+        if (Math.Abs(ratio - 1.0) < 0.12)
+        {
+            sizePt = Math.Round(reference * 72.0 / dpi * 2.0) / 2.0;
+        }
+        IReadOnlyList<Span> spans = BuildSpans(item.Lines, (float)sizePt, options.Dehyphenate);
+
+        Alignment alignment = AlignmentOf(item, bodyLeft, bodyRight);
+        string text = TextUtil.PlainText(spans).Trim();
+        int heading = HeadingLevel(item, next, ratio, alignment, text, bodyLeft, bodyRight);
+        bool indent = heading == 0 && alignment != Alignment.Center && FirstLineIndented(item);
+        if (heading > 0)
+        {
+            alignment = alignment == Alignment.Justify ? Alignment.Left : alignment;
+        }
+        return new Paragraph(index, ToRect(source.Bounds), new ParagraphStyle(heading, alignment, indent), spans);
+    }
+
+    // The words of the lines as spans of equal formatting. A hyphen at the end of a line that cuts a word is removed when the
+    // next line goes on with a lower case letter.
+    internal static IReadOnlyList<Span> BuildSpans(IReadOnlyList<OcrLine> lines, float sizePt, bool dehyphenate)
+    {
+        var pieces = new List<Span>();
+        for (int li = 0; li < lines.Count; li++)
+        {
+            OcrLine line = lines[li];
+            var words = line.Words.Where(w => w.Text.Trim().Length > 0).ToList();
+            if (words.Count == 0)
+            {
+                pieces.Add(new Span(line.Text.Trim() + (li + 1 < lines.Count ? " " : string.Empty), false, false, sizePt, null));
+                continue;
+            }
+            for (int wi = 0; wi < words.Count; wi++)
+            {
+                OcrWord word = words[wi];
+                string wordText = word.Text.Trim();
+                bool last = wi == words.Count - 1;
+                bool separator = !last;
+                if (last && li + 1 < lines.Count)
+                {
+                    separator = true;
+                    OcrLine nextLine = lines[li + 1];
+                    OcrWord? nextFirst = nextLine.Words.FirstOrDefault(w => w.Text.Trim().Length > 0);
+                    string nextText = nextFirst != null ? nextFirst.Text.Trim() : nextLine.Text.Trim();
+                    if (dehyphenate && TextUtil.EndsWithWordHyphen(wordText) && TextUtil.StartsLower(nextText))
+                    {
+                        wordText = wordText.Substring(0, wordText.Length - 1);
+                        separator = false;
+                    }
+                }
+                string? language = string.IsNullOrEmpty(word.Language) ? null : word.Language;
+                pieces.Add(new Span(separator ? wordText + " " : wordText, word.Font.IsBold, word.Font.IsItalic, sizePt, language));
+            }
+        }
+        return TextUtil.Merge(pieces);
+    }
+
+    private static Alignment AlignmentOf(Item item, double bodyLeft, double bodyRight)
+    {
+        List<OcrLine> lines = item.Lines;
+        double h = Math.Max(1, item.LineHeight);
+        double bodyWidth = Math.Max(1, bodyRight - bodyLeft);
+        double bodyMid = (bodyLeft + bodyRight) / 2;
+        if (lines.Count == 1)
+        {
+            OcrRect b = lines[0].Bounds;
+            double mid = (b.Left + b.Right) / 2.0;
+            if (b.Width < 0.85 * bodyWidth && Math.Abs(mid - bodyMid) < 0.035 * bodyWidth &&
+                b.Left - bodyLeft > 0.04 * bodyWidth)
+            {
+                return Alignment.Center;
+            }
+            // A short line against the right edge is judged by the engine only: in a column layout it may be a column's line.
+            if (item.Justification == ParagraphJustification.JUSTIFICATION_RIGHT)
+            {
+                return Alignment.Right;
+            }
+            return Alignment.Left;
+        }
+
+        // The first line may be indented, so the left edge is judged by the other lines.
+        var others = lines.Skip(1).ToList();
+        double left = others.Min(l => l.Bounds.Left);
+        double right = lines.Max(l => l.Bounds.Right);
+        bool leftAligned = others.All(l => l.Bounds.Left - left <= 0.6 * h);
+        // Lines except the last one reach the right edge.
+        var inner = lines.Take(lines.Count - 1).ToList();
+        bool rightFlush = inner.All(l => right - l.Bounds.Right <= 0.6 * h);
+        if (leftAligned && rightFlush && lines.Count >= 3)
+        {
+            return Alignment.Justify;
+        }
+        if (leftAligned)
+        {
+            return Alignment.Left;
+        }
+        double minMid = lines.Min(l => (l.Bounds.Left + l.Bounds.Right) / 2.0);
+        double maxMid = lines.Max(l => (l.Bounds.Left + l.Bounds.Right) / 2.0);
+        if (maxMid - minMid <= 1.0 * h)
+        {
+            return Alignment.Center;
+        }
+        double minRight = lines.Min(l => l.Bounds.Right);
+        if (right - minRight <= 0.6 * h)
+        {
+            return Alignment.Right;
+        }
+        return Alignment.Left;
+    }
+
+    private static bool FirstLineIndented(Item item)
+    {
+        if (item.Lines.Count < 2)
+        {
+            return false;
+        }
+        double h = Math.Max(1, item.LineHeight);
+        double first = item.Lines[0].Bounds.Left;
+        double others = TextUtil.Median(item.Lines.Skip(1).Select(l => (double)l.Bounds.Left).ToList());
+        double indent = first - others;
+        return indent > 0.5 * h && indent < 5 * h;
+    }
+
+    // The heading level by the size of the lines (the spec: 1.35 times the body or more), or by the look of a heading: a short
+    // centered line above body text, or a short line that is all bold.
+    private static int HeadingLevel(Item item, Item? next, double ratio, Alignment alignment, string text, double bodyLeft,
+                                    double bodyRight)
+    {
+        if (item.IsListItem || text.Length == 0)
+        {
+            return 0;
+        }
+        bool nextIsBody = next != null && next.Source != null;
+        bool shortText = item.LineCount <= 3 && text.Length <= 160;
+        if (ratio >= HeadingRatio && item.LineCount <= 4 && text.Length <= 200)
+        {
+            return ratio >= TopHeadingRatio ? 1 : 2;
+        }
+        if (shortText && item.LineCount <= 2 && alignment == Alignment.Center && nextIsBody && ratio >= 1.1 &&
+            !TextUtil.EndsSentence(text))
+        {
+            return ratio >= 1.25 ? 2 : 3;
+        }
+        if (item.LineCount == 1 && item.AllBold && text.Length <= 100 && nextIsBody && !TextUtil.EndsSentence(text))
+        {
+            return 3;
+        }
+        if (item.Type == PolyBlockType.PT_HEADING_TEXT && item.LineCount <= 2 && ratio >= 1.15 && !TextUtil.EndsSentence(text))
+        {
+            return 3;
+        }
+        return 0;
+    }
+}

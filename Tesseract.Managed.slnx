@@ -1,0 +1,23 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Tesseract.Managed/Tesseract.Managed.csproj" />
+  </Folder>
+  <Folder Name="/samples/">
+    <Project Path="samples/Tesseract.Managed.Cli/Tesseract.Managed.Cli.csproj" />
+    <Project Path="samples/Tesseract.Managed.DownloadModel/Tesseract.Managed.DownloadModel.csproj" />
+    <Project Path="samples/HelloOcr/HelloOcr.csproj" />
+    <Project Path="samples/WordsAndBoxes/WordsAndBoxes.csproj" />
+    <Project Path="samples/ToSearchablePdf/ToSearchablePdf.csproj" />
+    <Project Path="samples/ToHocrTsvAlto/ToHocrTsvAlto.csproj" />
+    <Project Path="samples/BatchFolder/BatchFolder.csproj" />
+    <Project Path="samples/MultiPageTiff/MultiPageTiff.csproj" />
+    <Project Path="samples/Region/Region.csproj" />
+    <Project Path="samples/Cancel/Cancel.csproj" />
+    <Project Path="samples/Tesseract.Managed.Facade.Console/Tesseract.Managed.Facade.Console.csproj" />
+    <Project Path="samples/Tesseract.Managed.WebApi/Tesseract.Managed.WebApi.csproj" />
+  </Folder>
+  <Folder Name="/samples/Reader/">
+    <Project Path="samples/Reader/Tesseract.Managed.Reader.Document/Tesseract.Managed.Reader.Document.csproj" />
+    <Project Path="samples/Reader/Tesseract.Managed.Reader/Tesseract.Managed.Reader.csproj" />
+  </Folder>
+</Solution>

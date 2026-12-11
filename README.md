@@ -183,3 +183,14 @@ Parallel.ForEach(files, () => { var api = new TessBaseApi(); api.Init(model); re
 - `SetVariable` and the variables of `Init(model, ...)` belong to the engine; they never reach another engine or the model.
 - `dotproduct` (the choice of the SIMD kernels) is fixed when the model is loaded: `TessModel.Load(path, lang, dotproduct: "generic")`.
 - Do not share a `TessBaseApi`, an iterator or a `Pix` that is being modified between threads.
+
+## Support
+
+Tesseract.Managed and the Reader are free and will stay free and open to everyone.
+
+If you find them useful, you can donate any amount you don't mind:
+[Buy Me a Coffee](https://buymeacoffee.com/sensboston),
+[PayPal](https://www.paypal.com/donate/?business=WUS8SDY6CL2XC&no_recurring=0&currency_code=USD) or
+[GitHub Sponsors](https://github.com/sponsors/sensboston) (also in the "Sponsor this project" box on the
+right of this page). If enough comes in, it will pay for code signing of the Reader builds (a Windows certificate and an
+Apple developer account), so that Windows and macOS stop warning about the download.

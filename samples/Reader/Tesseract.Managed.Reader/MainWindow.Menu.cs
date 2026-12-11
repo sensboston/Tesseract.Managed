@@ -5,6 +5,8 @@ using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 using Avalonia.Controls;
 using Avalonia.Input;
+using Avalonia.Media.Imaging;
+using Avalonia.Platform;
 using Tesseract.Managed.Reader.Document;
 using Tesseract.Managed.Reader.Views;
 
@@ -168,7 +170,8 @@ public partial class MainWindow
                       $"Tesseract.Managed {VersionOf(typeof(OcrEngine).Assembly)}\n" +
                       $"Leptonica.Managed {VersionOf(typeof(Leptonica.Pix).Assembly)}\n" +
                       $"{RuntimeInformation.FrameworkDescription}, {RuntimeInformation.OSDescription} {RuntimeInformation.ProcessArchitecture}";
-        await MessageWindow.Show(this, "About", text);
+        using var icon = AssetLoader.Open(new Uri("avares://tesseract-reader/Assets/icon.png"));
+        await MessageWindow.Show(this, "About", text, new Bitmap(icon));
     }
 
     private void OpenUrl(string url)

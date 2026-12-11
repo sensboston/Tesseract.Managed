@@ -50,9 +50,13 @@ internal static class Reflow
         return new Book(title, options.Languages, sections, pages);
     }
 
-    // The book title: the first heading, else the fallback (the file name), else a fixed text.
+    // The book title: the given or found one, else the first heading, else the fallback (the file name), else a fixed text.
     private static string TitleOf(List<Block> flow, BuilderOptions options)
     {
+        if (!string.IsNullOrWhiteSpace(options.Title))
+        {
+            return options.Title!;
+        }
         Paragraph? first = flow.OfType<Paragraph>().FirstOrDefault(p => p.Style.HeadingLevel > 0);
         if (first != null)
         {

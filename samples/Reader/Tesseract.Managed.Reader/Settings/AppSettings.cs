@@ -25,11 +25,34 @@ public sealed class AppSettings
     /// <summary>The number of pages recognized at the same time; 0 means one per processor.</summary>
     public int Threads { get; set; }
 
-    /// <summary>The languages that the text may contain, ticked by the user (codes such as "rus" and "eng").</summary>
+    /// <summary>The languages the automatic choice picks from (codes such as "rus" and "eng"); empty means all installed.</summary>
     public List<string> ExpectedLanguages { get; set; } = new();
 
-    /// <summary>True to detect the languages among the expected ones before recognition; false to use them as they are.</summary>
+    /// <summary>True to detect the languages among the expected ones before recognition; false to use <see cref="ManualLanguages"/>.</summary>
     public bool AutoLanguage { get; set; } = true;
+
+    /// <summary>The languages chosen by hand, the main one first, for example "rus" then "eng".</summary>
+    public List<string> ManualLanguages { get; set; } = new();
+
+    /// <summary>The combinations chosen by hand lately, the last one first, as "rus+eng".</summary>
+    public List<string> RecentLanguages { get; set; } = new();
+
+    // The most combinations kept in RecentLanguages.
+    private const int MaxRecent = 6;
+
+    /// <summary>Uses the given languages as they are, and puts them first in <see cref="RecentLanguages"/>.</summary>
+    public void ChooseManual(IReadOnlyList<string> codes)
+    {
+        AutoLanguage = false;
+        ManualLanguages = codes.ToList();
+        string key = string.Join("+", codes);
+        RecentLanguages.Remove(key);
+        RecentLanguages.Insert(0, key);
+        if (RecentLanguages.Count > MaxRecent)
+        {
+            RecentLanguages.RemoveRange(MaxRecent, RecentLanguages.Count - MaxRecent);
+        }
+    }
 
     /// <summary>The folder of the last Open and Export dialogs.</summary>
     public string LastFolder { get; set; } = "";
@@ -63,6 +86,11 @@ public sealed class AppSettings
         catch (Exception e) when (e is IOException or JsonException or UnauthorizedAccessException)
         {
             settings = new AppSettings();
+        }
+        // Older settings kept the languages chosen by hand in ExpectedLanguages.
+        if (!settings.AutoLanguage && settings.ManualLanguages.Count == 0 && settings.ExpectedLanguages.Count > 0)
+        {
+            settings.ManualLanguages = settings.ExpectedLanguages.ToList();
         }
         if (string.IsNullOrEmpty(settings.TessdataDir))
         {

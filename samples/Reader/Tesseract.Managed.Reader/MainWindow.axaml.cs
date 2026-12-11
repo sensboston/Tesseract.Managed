@@ -40,15 +40,19 @@ public partial class MainWindow : Window
     private CancellationTokenSource? recognizeCancel_;
     private string defaultTitle_ = "";
 
+    // The title of the book for the exported files: the name of the file at first, then what the user gave at Export or the
+    // title the book builder found.
+    private string bookTitle_ = "";
+
     // The languages in use for this book, for example "rus+eng", and how they were chosen.
     private string languages_ = "";
-    private string languagesNote_ = "";
 
     // The named controls of MainWindow.axaml, looked up by name like in the Explorer sample of Leptonica.Managed.
-    private readonly Button openButton_, openFolderButton_, recognizeButton_, languagesButton_, settingsButton_, exportButton_;
+    private readonly Button openButton_, openFolderButton_, recognizeButton_, settingsButton_, exportButton_;
+    private readonly ComboBox languageBox_;
     private readonly Button cancelButton_, zoomInButton_, zoomOutButton_, fitButton_;
     private readonly MenuItem exportFb2_, exportEpub_, exportDocx_, exportPdf_;
-    private readonly TextBox titleBox_, pageText_;
+    private readonly TextBox pageText_;
     private readonly TextBlock status_, pageInfo_, hint_, languageText_;
     private readonly ProgressBar progress_;
     private readonly ListBox thumbs_;
@@ -75,7 +79,7 @@ public partial class MainWindow : Window
         openButton_ = Get<Button>("OpenButton");
         openFolderButton_ = Get<Button>("OpenFolderButton");
         recognizeButton_ = Get<Button>("RecognizeButton");
-        languagesButton_ = Get<Button>("LanguagesButton");
+        languageBox_ = Get<ComboBox>("LanguageBox");
         settingsButton_ = Get<Button>("SettingsButton");
         exportButton_ = Get<Button>("ExportButton");
         cancelButton_ = Get<Button>("CancelButton");
@@ -86,7 +90,6 @@ public partial class MainWindow : Window
         exportEpub_ = Get<MenuItem>("ExportEpub");
         exportDocx_ = Get<MenuItem>("ExportDocx");
         exportPdf_ = Get<MenuItem>("ExportPdf");
-        titleBox_ = Get<TextBox>("TitleBox");
         pageText_ = Get<TextBox>("PageText");
         status_ = Get<TextBlock>("Status");
         pageInfo_ = Get<TextBlock>("PageInfo");
@@ -110,7 +113,7 @@ public partial class MainWindow : Window
         }
         if (options.Languages != null)
         {
-            settings_.ExpectedLanguages = options.Languages.Split('+', ',').ToList();
+            settings_.ManualLanguages = options.Languages.Split('+', ',').ToList();
             settings_.AutoLanguage = false;
         }
 
@@ -127,7 +130,7 @@ public partial class MainWindow : Window
         openFolderButton_.Click += async (_, _) => await OpenFolderAsync();
         recognizeButton_.Click += async (_, _) => await RecognizeAllAsync();
         cancelButton_.Click += (_, _) => recognizeCancel_?.Cancel();
-        languagesButton_.Click += async (_, _) => await ChooseLanguagesAsync();
+        languageBox_.SelectionChanged += OnLanguageBoxChanged;
         settingsButton_.Click += async (_, _) => await ShowSettingsAsync();
         exportFb2_.Click += async (_, _) => await ExportAsync(ExportFormat.Fb2);
         exportEpub_.Click += async (_, _) => await ExportAsync(ExportFormat.Epub);
@@ -153,6 +156,7 @@ public partial class MainWindow : Window
         BuildMenu();
         PlaceWindow();
 
+        FillLanguageBox();
         UpdateLanguageText();
         UpdateButtons();
         Opened += async (_, _) =>
@@ -228,7 +232,7 @@ public partial class MainWindow : Window
             if (options_.Dialog != null)
             {
                 shown = options_.Dialog == "settings" ? new SettingsWindow(settings_)
-                                                      : new LanguagesWindow(settings_, InstalledLanguages(), languages_);
+                                                      : new LanguagesWindow(settings_, InstalledLanguages(), DetectedText());
                 shown.Show(this);
                 await Task.Delay(1000);
             }
@@ -303,7 +307,7 @@ public partial class MainWindow : Window
             case ".epub":
             case ".docx":
                 ExportFormat format = ext == ".epub" ? ExportFormat.Epub : ext == ".docx" ? ExportFormat.Docx : ExportFormat.Fb2;
-                return await SaveBookAsync(book, format, file, titleBox_.Text ?? defaultTitle_);
+                return await SaveBookAsync(book, format, file, bookTitle_);
             default:
                 await ShowErrorAsync("Export", $"Unknown format of {file}: use .fb2, .epub, .docx, .pdf or .txt.");
                 return false;
@@ -393,9 +397,8 @@ public partial class MainWindow : Window
             images_.Loaded += OnPageLoaded;
             images_.Failed += OnPageFailed;
             defaultTitle_ = source.Name;
-            titleBox_.Text = source.Name;
+            bookTitle_ = source.Name;
             languages_ = "";
-            languagesNote_ = "";
             thumbs_.ItemsSource = book_.Items;
             foreach (PageItem item in book_.Items)
             {
@@ -540,8 +543,12 @@ public partial class MainWindow : Window
 
     private async Task ChooseLanguagesAsync()
     {
-        var window = new LanguagesWindow(settings_, InstalledLanguages(), languages_.Length == 0 ? "" : $"{languages_} {languagesNote_}");
-        await window.ShowDialog<bool>(this);
+        var window = new LanguagesWindow(settings_, InstalledLanguages(), DetectedText());
+        if (await window.ShowDialog<bool>(this))
+        {
+            languages_ = "";
+        }
+        FillLanguageBox();
         UpdateLanguageText();
         StartDetection();
     }
@@ -551,26 +558,124 @@ public partial class MainWindow : Window
         var window = new SettingsWindow(settings_);
         await window.ShowDialog<bool>(this);
         UpdateHint();
+        FillLanguageBox();
         UpdateLanguageText();
         UpdateButtons();
         StartDetection();
     }
 
-    private void UpdateLanguageText()
+    // What the language box holds: Autoselect, a choice by hand, or the way to the list of all languages.
+    private sealed record LanguageChoice(bool Auto, IReadOnlyList<string> Codes, bool More = false);
+
+    // Set while the box is filled from code, so that its selection events are not taken for the user's choice.
+    private bool fillingLanguages_;
+
+    // The most single languages listed in the box before the rest are left to More languages.
+    private const int MaxSingleLanguages = 12;
+
+    // Fills the language box: Autoselect with the languages it picks from, the recent choices, the installed languages when
+    // there are not too many of them, and More languages. The current choice is selected.
+    private void FillLanguageBox()
     {
-        if (languages_.Length > 0)
+        IReadOnlyList<string> installed = InstalledLanguages();
+        var choices = new List<LanguageChoice>();
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        void Add(IReadOnlyList<string> codes)
         {
-            languageText_.Text = $"{languages_} {languagesNote_}";
+            if (codes.Count > 0 && codes.All(installed.Contains) && seen.Add(string.Join("+", codes)))
+            {
+                choices.Add(new LanguageChoice(false, codes));
+            }
         }
-        else if (settings_.AutoLanguage)
+        if (!settings_.AutoLanguage)
         {
-            string among = settings_.ExpectedLanguages.Count == 0 ? "all installed" : string.Join("+", settings_.ExpectedLanguages);
-            languageText_.Text = $"auto among {among}";
+            Add(settings_.ManualLanguages);
+        }
+        foreach (string recent in settings_.RecentLanguages)
+        {
+            Add(recent.Split('+'));
+        }
+        if (installed.Count <= MaxSingleLanguages)
+        {
+            foreach (string code in installed.OrderBy(LanguageNames.Of, StringComparer.CurrentCultureIgnoreCase))
+            {
+                Add(new[] { code });
+            }
+        }
+
+        List<string> among = settings_.ExpectedLanguages.Where(installed.Contains).ToList();
+        string autoText = "Autoselect: " + (among.Count > 0 ? LanguageNames.Of(among)
+                                            : installed.Count is > 0 and <= MaxSingleLanguages ? LanguageNames.Of(installed)
+                                            : "all installed languages");
+        fillingLanguages_ = true;
+        try
+        {
+            languageBox_.Items.Clear();
+            languageBox_.Items.Add(LanguageItem(autoText, new LanguageChoice(true, among)));
+            languageBox_.Items.Add(new ComboBoxItem { Content = new Separator(), IsEnabled = false });
+            ComboBoxItem? selected = null;
+            foreach (LanguageChoice choice in choices)
+            {
+                ComboBoxItem item = LanguageItem(LanguageNames.Of(choice.Codes), choice);
+                if (!settings_.AutoLanguage && selected == null && choice.Codes.SequenceEqual(settings_.ManualLanguages))
+                {
+                    selected = item;
+                }
+                languageBox_.Items.Add(item);
+            }
+            languageBox_.Items.Add(new ComboBoxItem { Content = new Separator(), IsEnabled = false });
+            languageBox_.Items.Add(LanguageItem("More languages...", new LanguageChoice(false, Array.Empty<string>(), More: true)));
+            languageBox_.SelectedItem = selected ?? languageBox_.Items[0];
+        }
+        finally
+        {
+            fillingLanguages_ = false;
+        }
+    }
+
+    private static ComboBoxItem LanguageItem(string text, LanguageChoice choice)
+    {
+        // The content is a TextBlock: a plain string would treat "_" as an access key mark.
+        return new ComboBoxItem { Content = new TextBlock { Text = text }, Tag = choice };
+    }
+
+    private void OnLanguageBoxChanged(object? sender, SelectionChangedEventArgs e)
+    {
+        if (fillingLanguages_ || languageBox_.SelectedItem is not ComboBoxItem { Tag: LanguageChoice choice })
+        {
+            return;
+        }
+        if (choice.More)
+        {
+            // The box is filled again after the window, with the choice made there or the one before it.
+            Dispatcher.UIThread.Post(async () => await ChooseLanguagesAsync());
+            return;
+        }
+        if (choice.Auto)
+        {
+            settings_.AutoLanguage = true;
         }
         else
         {
-            languageText_.Text = settings_.ExpectedLanguages.Count == 0 ? "no language ticked" : string.Join("+", settings_.ExpectedLanguages);
+            settings_.ChooseManual(choice.Codes);
         }
+        settings_.Save();
+        languages_ = "";
+        UpdateLanguageText();
+        StartDetection();
+        // The recent choices are put in order once the drop-down is closed.
+        Dispatcher.UIThread.Post(FillLanguageBox, DispatcherPriority.Background);
+    }
+
+    // The languages found for the book by Autoselect, by name; empty before they are known.
+    private string DetectedText()
+    {
+        return languages_.Length == 0 ? "" : LanguageNames.Of(languages_.Split('+'));
+    }
+
+    private void UpdateLanguageText()
+    {
+        languageText_.Text = settings_.AutoLanguage && languages_.Length > 0 ? "detected: " + DetectedText() : "";
     }
 
     // Recognition without the models: explains where to get them and leads to Settings. The folder of the models if the
@@ -629,7 +734,7 @@ public partial class MainWindow : Window
         openButton_.IsEnabled = !busy;
         openFolderButton_.IsEnabled = !busy;
         settingsButton_.IsEnabled = !busy;
-        languagesButton_.IsEnabled = !busy;
+        languageBox_.IsEnabled = !busy;
         exportButton_.IsEnabled = hasBook && !busy;
         cancelButton_.IsVisible = busy;
         UpdateMenu(hasBook, busy);
@@ -657,9 +762,10 @@ public partial class MainWindow : Window
         }
         IReadOnlyList<string> installed = ModelFolder.Languages(folder);
         List<string> expected = settings_.ExpectedLanguages.Where(installed.Contains).ToList();
-        if (!settings_.AutoLanguage && expected.Count == 0)
+        List<string> manual = settings_.ManualLanguages.Where(installed.Contains).ToList();
+        if (!settings_.AutoLanguage && manual.Count == 0)
         {
-            await ShowErrorAsync("Languages", "Tick at least one language, or switch to Auto, in Languages.");
+            await ShowErrorAsync("Languages", "None of the chosen languages is installed. Choose the language of the book, or Autoselect.");
             return false;
         }
 
@@ -680,12 +786,10 @@ public partial class MainWindow : Window
                 var detected = await DetectedLanguagesAsync(book, folder, candidates, token);
                 Log($"language: {detect.Elapsed.TotalSeconds:0.000} s");
                 languages_ = string.Join("+", detected.Languages);
-                languagesNote_ = detected.Languages.Count < candidates.Count ? "(auto)" : "(auto, all installed)";
             }
             else
             {
-                languages_ = string.Join("+", expected);
-                languagesNote_ = "";
+                languages_ = string.Join("+", manual);
             }
             UpdateLanguageText();
 
@@ -926,7 +1030,19 @@ public partial class MainWindow : Window
             return;
         }
         string ext = BookExporter.Extension(format);
-        string title = string.IsNullOrWhiteSpace(titleBox_.Text) ? defaultTitle_ : titleBox_.Text.Trim();
+        // The title goes into the book itself; left as the name of the file, the first heading of the book is used.
+        if (bookTitle_ == defaultTitle_)
+        {
+            // Not given yet: the title found in the pages, if any.
+            List<OcrPage> results = book.Results.OrderBy(r => r.Key).Select(r => r.Value).ToList();
+            bookTitle_ = await Task.Run(() => TitleFinder.Find(results)) ?? defaultTitle_;
+        }
+        string? asked = await MessageWindow.AskText(this, "Export", "Title of the book", bookTitle_);
+        if (asked == null)
+        {
+            return;
+        }
+        string title = string.IsNullOrWhiteSpace(asked) ? defaultTitle_ : asked.Trim();
         var file = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
         {
             Title = "Export",
@@ -950,11 +1066,10 @@ public partial class MainWindow : Window
         {
             return;
         }
-        string title = string.IsNullOrWhiteSpace(titleBox_.Text) ? defaultTitle_ : titleBox_.Text.Trim();
         var file = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
         {
             Title = "Export",
-            SuggestedFileName = SafeFileName(title) + ".pdf",
+            SuggestedFileName = SafeFileName(bookTitle_) + ".pdf",
             DefaultExtension = "pdf",
             FileTypeChoices = [new FilePickerFileType("PDF") { Patterns = ["*.pdf"] }],
         });
@@ -1022,14 +1137,14 @@ public partial class MainWindow : Window
                     pages.Add(new BuilderPage(book.Results[index], () => book.Source.GetPage(index)));
                 }
                 Book result = BookBuilder.Build(pages, new BuilderOptions { FallbackTitle = title, Languages = codes });
-                // The title that the user typed wins; the title of the builder (the first heading) is used when the box still has
-                // the name of the file.
+                // The title that the user gave wins; the title of the builder (found in the pages, or the first heading) is used when it is still the
+                // name of the file.
                 string finalTitle = title != defaultTitle_ ? title : result.Title;
                 result = result with { Title = finalTitle };
                 BookExporter.Save(result, format, path);
                 return result;
             });
-            titleBox_.Text = built.Title;
+            bookTitle_ = built.Title;
             status_.Text = $"Saved {path} ({built.Sections.Count} sections, {built.Pages.Count} pages).";
             return true;
         }

@@ -66,11 +66,6 @@
     <!-- Toolbar -->
     <Border DockPanel.Dock="Top" Padding="8,5" BorderThickness="0,1,0,1"
             BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}">
-      <DockPanel>
-        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="8">
-          <TextBlock Text="Title" VerticalAlignment="Center" Opacity="0.7" />
-          <TextBox x:Name="TitleBox" Width="260" VerticalAlignment="Center" PlaceholderText="Book title (for the exported file)" />
-        </StackPanel>
         <StackPanel Orientation="Horizontal" Spacing="2">
           <Button x:Name="OpenButton" Classes="tool" ToolTip.Tip="Open a PDF, DjVu or image files (Ctrl+O)">
             <StackPanel><Image Source="{DynamicResource IconOpen}" /><TextBlock Text="Open" /></StackPanel>
@@ -85,9 +80,14 @@
           <Button x:Name="CancelButton" Classes="tool" IsVisible="False" ToolTip.Tip="Stop the recognition (Esc)">
             <StackPanel><Image Source="{DynamicResource IconStop}" /><TextBlock Text="Stop" /></StackPanel>
           </Button>
-          <Button x:Name="LanguagesButton" Classes="tool" ToolTip.Tip="The languages of the text (Ctrl+L)">
-            <StackPanel><Image Source="{DynamicResource IconLanguages}" /><TextBlock x:Name="LanguageText" /></StackPanel>
-          </Button>
+          <!-- The document language, as in a classic OCR program: Autoselect, the recent choices, More languages. -->
+          <StackPanel x:Name="LanguagePanel" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center" Margin="8,0,4,0">
+            <Image Source="{DynamicResource IconLanguages}" Width="20" Height="20" />
+            <TextBlock Text="Language:" VerticalAlignment="Center" />
+            <ComboBox x:Name="LanguageBox" Width="250" VerticalAlignment="Center" HorizontalContentAlignment="Left"
+                      ToolTip.Tip="The languages of the text (Ctrl+L: all languages)" />
+            <TextBlock x:Name="LanguageText" VerticalAlignment="Center" Opacity="0.7" />
+          </StackPanel>
           <Border Classes="separator" />
           <Button x:Name="ExportButton" Classes="tool" ToolTip.Tip="Save the recognized book">
             <StackPanel><Image Source="{DynamicResource IconExport}" /><TextBlock Text="Export" /></StackPanel>
@@ -104,7 +104,6 @@
             <Image Source="{DynamicResource IconSettings}" />
           </Button>
         </StackPanel>
-      </DockPanel>
     </Border>
 
     <!-- Status bar: progress, cancel -->

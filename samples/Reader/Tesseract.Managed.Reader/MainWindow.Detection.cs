@@ -5,6 +5,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Avalonia.Platform;
+using Avalonia.Threading;
 using Leptonica;
 using Tesseract.Managed.Reader.Document;
 using Tesseract.Managed.Reader.Import;
@@ -17,7 +18,11 @@ namespace Tesseract.Managed.Reader;
 public partial class MainWindow
 {
     // The most pages the detection may read before it has the samples it needs.
-    private const int DetectionPages = 6;
+    private const int DetectionPages = 8;
+
+    // A book of at least this many pages is sampled after its first tenth: the cover, the library stamps and the title
+    // pages have too little text, and it is often in another language than the book.
+    private const int FrontMatterBookPages = 20;
 
     private Task<LanguageDetectionResult>? detection_;
     private string detectionKey_ = "";
@@ -70,6 +75,16 @@ public partial class MainWindow
         }, cancel.Token, TaskCreationOptions.LongRunning, TaskScheduler.Default);
         // A failure is seen by Recognize, which then detects again; nobody else waits for the task.
         detection_.ContinueWith(t => _ = t.Exception, TaskContinuationOptions.OnlyOnFaulted);
+        // The languages found are shown next to the language box as soon as they are known.
+        Task<LanguageDetectionResult> task = detection_;
+        task.ContinueWith(t => Dispatcher.UIThread.Post(() =>
+        {
+            if (detection_ == task && settings_.AutoLanguage && recognizeCancel_ == null)
+            {
+                languages_ = string.Join("+", t.Result.Languages);
+                UpdateLanguageText();
+            }
+        }), TaskContinuationOptions.OnlyOnRanToCompletion);
     }
 
     // The first recognition in a process is slow: the code of the engine is compiled as it runs. When the app starts
@@ -140,16 +155,18 @@ public partial class MainWindow
     private static LanguageDetectionResult Detect(BookSession book, string folder, IReadOnlyList<string> candidates,
                                                   CancellationToken token)
     {
-        var pages = new LazyPages(book.Source, Math.Min(DetectionPages, book.Items.Count));
+        int count = book.Items.Count;
+        int first = count >= FrontMatterBookPages ? count / 10 : 0;
+        var pages = new LazyPages(book.Source, first, Math.Min(DetectionPages, count - first));
         return new LanguageDetector(folder).Detect(pages, candidates, token);
     }
 
-    // The first pages of the book, read only when the detection gets to them: it usually needs two of them.
-    private sealed class LazyPages(IPageSource source, int count) : IReadOnlyList<Pix>
+    // Pages of the book from the given one on, read only when the detection gets to them: it usually needs two of them.
+    private sealed class LazyPages(IPageSource source, int first, int count) : IReadOnlyList<Pix>
     {
         public int Count => count;
 
-        public Pix this[int index] => source.GetPage(index);
+        public Pix this[int index] => source.GetPage(first + index);
 
         public IEnumerator<Pix> GetEnumerator()
         {
@@ -158,7 +175,7 @@ public partial class MainWindow
                 Pix? page = null;
                 try
                 {
-                    page = source.GetPage(i);
+                    page = source.GetPage(first + i);
                 }
                 catch (ImportException)
                 {

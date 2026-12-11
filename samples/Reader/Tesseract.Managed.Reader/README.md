@@ -19,13 +19,14 @@ dotnet run --project samples/Reader/Tesseract.Managed.Reader -- book.pdf
 - **Recognize all**: pages are recognized in the background by the engines of an `OcrEnginePool`, with progress per page and a
   Cancel button. The window stays responsive. Results are kept per page. Page images are read from the source when they are
   needed, so a book of hundreds of pages does not sit in memory.
-- **Languages**: tick the languages the text may contain (the list is the installed models, remembered between sessions).
-  "Auto" detects the language among the ticked ones (among all installed if none is ticked); the chosen set is shown next to the
-  button and goes to the engine, for example `rus+eng`. Without Auto the ticked set is used as it is.
+- **Language**: a drop-down on the tool bar. "Autoselect" detects the language of the book in the background as soon as it is
+  open (the result is shown next to the box) among the languages listed in it; below are the recent choices and the installed
+  languages, for example "Russian; English" (the first one is the main language). "More languages..." (Ctrl+L) lists all
+  installed models with a filter: tick the ones Autoselect picks from, or the ones to use as they are.
 - **Settings**: the tessdata folder (a folder with `.traineddata` files, or with `tessdata_fast` and `tessdata_best` inside:
   then fast or best can be chosen), and the number of pages recognized at the same time.
-- **Export**: FB2, EPUB or DOCX. The title is the file name until the user edits it; if it is not edited, the first heading of the
-  book is used. "Searchable PDF" writes the page images with the recognized text under them, all pages in one file. The PDF of a
+- **Export**: FB2, EPUB or DOCX. The title of the book is asked for first, filled in with the title found in the pages
+  (`TitleFinder`: the running header, or the large lines of the title page), or with the file name. "Searchable PDF" writes the page images with the recognized text under them, all pages in one file. The PDF of a
   page is about a megabyte, so the engine makes it only for this export: pages that are not recognized yet, or were recognized
   without it, are recognized now (with Cancel as usual), and the PDF pages are dropped from memory after the file is written.
 

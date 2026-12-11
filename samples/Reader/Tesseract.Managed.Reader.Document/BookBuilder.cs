@@ -20,7 +20,10 @@ public sealed record BuilderPage(OcrPage Ocr, Func<Pix?> LoadImage);
 /// <summary>The options of the builder.</summary>
 public sealed record BuilderOptions
 {
-    /// <summary>The title of the book if the text has no level 1 heading, for example the file name.</summary>
+    /// <summary>The title of the book; null to find it in the pages (<see cref="TitleFinder"/>) or take the first heading.</summary>
+    public string? Title { get; init; }
+
+    /// <summary>The title of the book if none is found, for example the file name.</summary>
     public string? FallbackTitle { get; init; }
 
     /// <summary>The language codes of the book (the languages the user chose or the detector found), for the metadata.</summary>
@@ -64,6 +67,10 @@ public static class BookBuilder
     {
         ArgumentNullException.ThrowIfNull(pages);
         BuilderOptions opts = options ?? new BuilderOptions();
+        if (opts.Title == null)
+        {
+            opts = opts with { Title = TitleFinder.Find(pages.Select(p => p.Ocr).ToList()) };
+        }
         double reference = PageAnalyzer.ReferenceInches(pages.Select(p => p.Ocr));
         var views = new List<Page>(pages.Count);
         for (int i = 0; i < pages.Count; i++)

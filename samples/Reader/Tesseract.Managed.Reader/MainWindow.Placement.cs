@@ -22,6 +22,7 @@ public partial class MainWindow
     // The bounds of the window when it was last neither maximized nor minimized.
     private PixelPoint normalPosition_;
     private Size normalSize_;
+    private DispatcherTimer? saveTimer_;
 
     private void PlaceWindow()
     {
@@ -38,13 +39,25 @@ public partial class MainWindow
         }
         normalPosition_ = Position;
         normalSize_ = new Size(Width, Height);
+        // The placement is also written a moment after each change, not only on close: a process that is ended from outside
+        // does not close its window.
+        saveTimer_ = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+        saveTimer_.Tick += (_, _) =>
+        {
+            saveTimer_.Stop();
+            // A minimized window would lose whether it was maximized; it is written when it comes back.
+            if (WindowState != WindowState.Minimized)
+            {
+                SavePlacement();
+            }
+        };
         // A maximize moves and resizes the window before its state changes, so the bounds are taken a moment later.
-        PositionChanged += (_, _) => Dispatcher.UIThread.Post(RememberNormal, DispatcherPriority.Background);
+        PositionChanged += (_, _) => PlacementChanged();
         PropertyChanged += (_, e) =>
         {
-            if (e.Property == ClientSizeProperty)
+            if (e.Property == ClientSizeProperty || e.Property == WindowStateProperty)
             {
-                Dispatcher.UIThread.Post(RememberNormal, DispatcherPriority.Background);
+                PlacementChanged();
             }
         };
     }
@@ -85,6 +98,13 @@ public partial class MainWindow
         Position = new PixelPoint(area.X + (int)((area.Width - Width * scaling) / 2),
                                   area.Y + (int)((area.Height - (Height + CaptionGuess) * scaling) / 2));
         WindowStartupLocation = WindowStartupLocation.Manual;
+    }
+
+    private void PlacementChanged()
+    {
+        Dispatcher.UIThread.Post(RememberNormal, DispatcherPriority.Background);
+        saveTimer_?.Stop();
+        saveTimer_?.Start();
     }
 
     private void RememberNormal()

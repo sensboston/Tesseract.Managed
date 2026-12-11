@@ -40,7 +40,7 @@ public sealed record LanguageDetectionResult(string Script, IReadOnlyList<string
 /// <summary>Finds the language of a book from a few pages.</summary>
 public sealed class LanguageDetector
 {
-    // The lines used for the sample, and how many pages to look at.
+    // The lines the sample needs, and how many pages are analysed at a time to get them.
     private const int SampleLines = 6;
     private const int MaxSamplePages = 2;
 
@@ -115,7 +115,7 @@ public sealed class LanguageDetector
     }
 
     /// <summary>Detects the language.</summary>
-    /// <param name="pages">The page images; the first pages that are not blank are used.</param>
+    /// <param name="pages">The page images, read in order until the pages that are not blank give enough text lines.</param>
     /// <param name="candidates">The languages the text may contain; null or empty means every installed language.</param>
     /// <param name="cancellationToken">Cancels the detection.</param>
     /// <returns>The result.</returns>
@@ -140,8 +140,7 @@ public sealed class LanguageDetector
         }
 
         var models = new Dictionary<string, OcrModel>(StringComparer.Ordinal);
-        List<Pix> samples = SamplePages(pages);
-        List<Pix> lines = SampleLineImages(samples, candidateList[0], cancellationToken);
+        List<Pix> lines = SampleLineImages(pages, candidateList[0], cancellationToken);
         if (lines.Count == 0)
         {
             return new LanguageDetectionResult(LanguageCodes.ScriptOf(candidateList[0]), new[] { candidateList[0] },
@@ -175,25 +174,6 @@ public sealed class LanguageDetector
 
     // ---- sample ----
 
-    // The first pages that have something on them, as grey images.
-    private static List<Pix> SamplePages(IReadOnlyList<Pix> pages)
-    {
-        var result = new List<Pix>();
-        foreach (Pix page in pages)
-        {
-            if (result.Count >= MaxSamplePages)
-            {
-                break;
-            }
-            Pix grey = page.ConvertTo8(false);
-            if (!IsBlank(grey))
-            {
-                result.Add(grey);
-            }
-        }
-        return result;
-    }
-
     private static bool IsBlank(Pix grey)
     {
         Pix binary = grey.ConvertTo1(128);
@@ -201,24 +181,48 @@ public sealed class LanguageDetector
         return ink < BlankInk * binary.Width * binary.Height;
     }
 
-    // The text lines of the pages: a layout pass on a reduced copy finds them, the crops come from the full image.
-    private List<Pix> SampleLineImages(List<Pix> samples, string layoutLanguage, CancellationToken cancellationToken)
+    // The text lines of the pages that are not blank, two pages at a time until the sample has enough lines: the first pages
+    // of a scanned book are often a cover, a library stamp or a title with a word or two, too little for the n-grams.
+    // A layout pass on a reduced copy finds the lines, the crops come from the full image.
+    private List<Pix> SampleLineImages(IReadOnlyList<Pix> pages, string layoutLanguage, CancellationToken cancellationToken)
     {
         var lines = new List<Pix>();
-        if (samples.Count == 0)
+        var batch = new List<Pix>();
+        int perPage = Math.Max(2, SampleLines / MaxSamplePages);
+        foreach (Pix page in pages)
         {
-            return lines;
+            cancellationToken.ThrowIfCancellationRequested();
+            Pix grey = page.ConvertTo8(false);
+            if (IsBlank(grey))
+            {
+                continue;
+            }
+            batch.Add(grey);
+            if (batch.Count < MaxSamplePages)
+            {
+                continue;
+            }
+            AddLines(batch, layoutLanguage, perPage, lines, cancellationToken);
+            batch.Clear();
+            if (lines.Count >= SampleLines)
+            {
+                return lines;
+            }
         }
-        int perPage = Math.Max(2, SampleLines / samples.Count);
-        // The pages are analysed at the same time; the lines keep the order of the pages.
-        var perPageLines = new List<Pix>[samples.Count];
-        Parallel.For(0, samples.Count, new ParallelOptions { CancellationToken = cancellationToken },
-                     i => perPageLines[i] = PageLineImages(samples[i], layoutLanguage, perPage, cancellationToken));
+        AddLines(batch, layoutLanguage, perPage, lines, cancellationToken);
+        return lines;
+    }
+
+    // The lines of a few pages, analysed at the same time; the lines keep the order of the pages.
+    private void AddLines(List<Pix> batch, string layoutLanguage, int perPage, List<Pix> lines, CancellationToken cancellationToken)
+    {
+        var perPageLines = new List<Pix>[batch.Count];
+        Parallel.For(0, batch.Count, new ParallelOptions { CancellationToken = cancellationToken },
+                     i => perPageLines[i] = PageLineImages(batch[i], layoutLanguage, perPage, cancellationToken));
         foreach (List<Pix> pageLines in perPageLines)
         {
             lines.AddRange(pageLines);
         }
-        return lines;
     }
 
     // The longest text lines of one page, cut out of the full image. Only the layout of the page is analysed, nothing is

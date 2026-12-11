@@ -636,7 +636,11 @@ public partial class MainWindow : Window
     private static ComboBoxItem LanguageItem(string text, LanguageChoice choice)
     {
         // The content is a TextBlock: a plain string would treat "_" as an access key mark.
-        return new ComboBoxItem { Content = new TextBlock { Text = text }, Tag = choice };
+        // A long list of languages is cut at the end with an ellipsis, not at the start: the box shows the item as wide as
+        // the item wants unless its width is limited (210 fits the box of 250 with its arrow).
+        var item = new ComboBoxItem { Content = new TextBlock { Text = text, TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = 210 }, Tag = choice };
+        ToolTip.SetTip(item, text);
+        return item;
     }
 
     private void OnLanguageBoxChanged(object? sender, SelectionChangedEventArgs e)

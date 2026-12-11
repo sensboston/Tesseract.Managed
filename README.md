@@ -22,6 +22,17 @@ Console.WriteLine(engine.Recognize("scan.png").Text);
 
 Runnable samples are in [samples](samples) (`dotnet run --project samples/HelloOcr`).
 
+## Reader: a sample application
+
+[Tesseract.Managed Reader](samples/Reader/Tesseract.Managed.Reader) turns scanned books (PDF, DjVu, image files) into FB2,
+EPUB, DOCX, searchable PDF or text, with the language detected automatically. It is built on Avalonia and runs the same
+code on Windows, Linux and macOS. Download it from [Releases](https://github.com/sensboston/Tesseract.Managed/releases/tag/reader-v1.0.0):
+one file per platform, nothing to install.
+
+| Windows | Linux (Ubuntu, ARM64) | macOS |
+|:---:|:---:|:---:|
+| [<img src="samples/Reader/screenshots/windows.png" width="280" alt="Reader on Windows">](samples/Reader/screenshots/windows.png) | [<img src="samples/Reader/screenshots/linux.png" width="280" alt="Reader on Linux">](samples/Reader/screenshots/linux.png) | [<img src="samples/Reader/screenshots/macos.png" width="280" alt="Reader on macOS">](samples/Reader/screenshots/macos.png) |
+
 ## Facade: the .NET API
 
 On top of the `TessBaseApi` mirror there is a small facade in the same namespace (`Tesseract`): load a model once, make engines
@@ -141,7 +152,7 @@ the application (not to a library that it references)
 
 ILGPU is then trimmed away, its trim and AOT warnings disappear, and all image operations run on the CPU with the same
 results. The command line sample (`samples/Tesseract.Managed.Cli`) sets it for `PublishAot`; its NativeAOT exe
-shrinks from 12.3 MB to 8.0 MB. (The Reader sample is trimmed in partial mode, which keeps whole libraries, so the switch
+shrinks from 12.3 MB to 8.0 MB. (When the Reader sample is trimmed, it is in partial mode, which keeps whole libraries, so the switch
 does not change its size and it is not set there.) At run time `LeptGpu.IsSupported`
 tells whether the GPU path is present, and `LeptGpu.CpuOnlyScope()` keeps one part of a program on the CPU.
 

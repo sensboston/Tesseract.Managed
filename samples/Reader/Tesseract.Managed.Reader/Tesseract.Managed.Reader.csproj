@@ -28,7 +28,7 @@
     <RuntimeHostConfigurationOption Include="System.GC.LOHThreshold" Value="4194304" />
   </ItemGroup>
 
-  <!-- Trimming (tools/publish-reader.sh with TRIM=true) cuts the framework down; the libraries of the app are left whole
+  <!-- Trimming (dotnet publish -p:PublishTrimmed=true) cuts the framework down; the libraries of the app are left whole
        (partial mode), because ILGPU of Leptonica.Managed and the PDF and DjVu readers use reflection. -->
   <PropertyGroup Condition="'$(PublishTrimmed)' == 'true'">
     <TrimMode>partial</TrimMode>

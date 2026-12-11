@@ -10,6 +10,11 @@ dotnet run --project samples/Reader/Tesseract.Managed.Reader
 dotnet run --project samples/Reader/Tesseract.Managed.Reader -- book.pdf
 ```
 
+Ready builds, one file per platform: [Releases](https://github.com/sensboston/Tesseract.Managed/releases/tag/reader-v1.0.0)
+(made with `tools/publish-reader.sh`).
+
+![Reader on Windows](../screenshots/windows.png)
+
 ## What it does
 
 - **Open**: a PDF (the page images are taken out with PdfPig: JPEG, Flate, CCITT, JBIG2), a DjVu file, a folder of images
@@ -50,16 +55,12 @@ if they are on the PATH, and otherwise shows a message that says where to get th
 
 ## Portable builds
 
-`tools/publish-reader.sh` publishes self-contained folders for win-x64, linux-x64 and osx-arm64 into `artifacts/reader/<rid>/`
-with the models of the packages (English, Russian and Spanish, fast and best) in `tessdata/` next to the executable.
-`TRIM=true` trims the .NET framework (partial trim mode, about 70 MB less); the libraries of the app are left whole.
-The folder contains the native libraries of Avalonia (Skia, HarfBuzz) and nothing else native.
-
-Each platform also gets an archive in `artifacts/reader/`: `tesseract-reader-win-x64.zip` (when `zip` is installed) and
-`tesseract-reader-<rid>.tar.gz` for Linux and macOS. The tar.gz is made by GNU tar with explicit modes, so it is right when the
-script runs on Windows too (where files have no Unix mode): directories and the program `tesseract-reader` are 755, all other
-files 644, owner 0. Unpack with `tar xzf` and start `./tesseract-reader`. The builds can be made from any OS: a cross publish
-needs only the runtime packs from NuGet, not the target system.
+`tools/publish-reader.sh` publishes one self-contained executable per platform (win-x64, linux-x64, linux-arm64, osx-arm64,
+osx-x64) into `artifacts/reader/`, with `SHA256SUMS.txt`. The file holds the program, the .NET runtime, the native libraries of
+Avalonia (Skia, HarfBuzz) and the models of the packages (English, Russian and Spanish, fast and best); on the first start the
+models and the native libraries are unpacked to a folder of the user and later starts reuse them. The builds can be made from
+any OS: a cross publish needs only the runtime packs from NuGet, not the target system. On Linux and macOS the downloaded file
+needs `chmod +x`; on macOS also `xattr -d com.apple.quarantine`, because the files are not signed.
 
 ## Command line (batch runs and automatic checks)
 

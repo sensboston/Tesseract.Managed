@@ -32,15 +32,22 @@ public sealed class PageImages : IDisposable
     private readonly Dictionary<int, string> failed_ = new();
     private int wanted_ = -1;
     private volatile bool stop_;
+    private readonly Action<bool>? busy_;
+    // The decoded image of the last page that was asked for: the book builder needs it too, and a page of a big scan is
+    // slow to decode (JPEG 2000).
+    private (int Index, Pix Image)? lastImage_;
 
     /// <param name="read">Reads a page image; called on the thread of this class.</param>
     /// <param name="count">The number of pages.</param>
     /// <param name="isShown">On the UI thread: whether a bitmap is on the screen, so that it is not disposed.</param>
-    public PageImages(Func<int, Pix> read, int count, Func<Bitmap, bool> isShown)
+    /// <param name="busy">Called with true before the page that was asked for is read and with false after it, on the
+    /// thread of this class: other work that reads pages (the thumbnails) can wait meanwhile.</param>
+    public PageImages(Func<int, Pix> read, int count, Func<Bitmap, bool> isShown, Action<bool>? busy = null)
     {
         read_ = read;
         count_ = count;
         isShown_ = isShown;
+        busy_ = busy;
         thread_ = new Thread(Run) { IsBackground = true, Name = "Page images" };
         thread_.Start();
     }
@@ -68,6 +75,15 @@ public sealed class PageImages : IDisposable
             }
         }
         return null;
+    }
+
+    /// <summary>The decoded image of a page if it is the last one that was asked for and loaded; null otherwise.</summary>
+    public Pix? ImageOf(int index)
+    {
+        lock (lock_)
+        {
+            return lastImage_ is { } last && last.Index == index ? last.Image : null;
+        }
     }
 
     /// <summary>Asks for a page (and its neighbours); <see cref="Loaded"/> tells when it is ready.</summary>
@@ -105,7 +121,21 @@ public sealed class PageImages : IDisposable
                     continue;
                 }
                 BackgroundThreads.SetPriority(index == wanted ? ThreadPriority.AboveNormal : ThreadPriority.BelowNormal);
-                Load(index, index == wanted);
+                if (index == wanted)
+                {
+                    busy_?.Invoke(true);
+                }
+                try
+                {
+                    Load(index, index == wanted);
+                }
+                finally
+                {
+                    if (index == wanted)
+                    {
+                        busy_?.Invoke(false);
+                    }
+                }
             }
             BackgroundThreads.SetPriority(ThreadPriority.Normal);
         }
@@ -141,6 +171,13 @@ public sealed class PageImages : IDisposable
         {
             Pix image = read_(index);
             page = new PageBitmap(PixBitmap.ToBitmap(Reduce(image)), image.Width, image.Height);
+            if (asked)
+            {
+                lock (lock_)
+                {
+                    lastImage_ = (index, image);
+                }
+            }
         }
         catch (Exception e) when (e is ImportException or InvalidOperationException)
         {

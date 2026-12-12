@@ -119,13 +119,25 @@ public sealed class BookSession : IDisposable
     /// Makes the thumbnails one after the other on a thread of its own (the thread pool is busy while the book is recognized)
     /// and sets them on the items. Pages that were read for another reason already have theirs.
     /// </summary>
+    /// <summary>Holds the thumbnails back (true) or lets them go on (false); from any thread.</summary>
+    public void PauseThumbnails(bool pause) => thumbnailsPaused_ = pause;
+
+    private volatile bool thumbnailsPaused_;
+
     public void StartThumbnails()
     {
         CancellationToken token = thumbnailsCancel_.Token;
         var thread = new Thread(() =>
         {
+            // Below the page view: the page that the user clicked comes first.
+            BackgroundThreads.SetPriority(ThreadPriority.BelowNormal);
             foreach (PageItem item in Items)
             {
+                // While the viewer reads the page that was clicked, the thumbnails wait.
+                while (thumbnailsPaused_ && !token.IsCancellationRequested)
+                {
+                    Thread.Sleep(10);
+                }
                 if (token.IsCancellationRequested)
                 {
                     return;

@@ -1,6 +1,7 @@
 // The lines that the layout analysis of the engine cut in two. A line of small print (the key under a picture, a list of
-// names) is sometimes cut into pieces that go to two blocks, and the second piece is read much later. Two pieces of one
-// line stand on the same row nearly touching: nearer than the space between two columns of a page. They are joined back.
+// names) or of a dialogue is sometimes cut into pieces that go to two blocks, and the second piece is read much later.
+// Two pieces of one line stand on the same row, near each other, and the second one does not start a column (other
+// lines do not start where it starts). They are joined back.
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -10,9 +11,9 @@ namespace Tesseract.Managed.Reader.Document;
 
 internal static class SplitLines
 {
-    // The widest gap between two pieces of one line, in heights of the body lines of the page (the space between columns is
-    // wider; small print has lower lines, so its own height would be too strict).
-    private const double MaxGap = 0.8;
+    // The widest gap between two pieces of one line, in heights of the body lines of the page (small print has lower lines,
+    // so its own height would be too strict). Two columns can be as near: they are told apart by their left edges.
+    private const double MaxGap = 2.0;
 
     internal static OcrPage Join(OcrPage page)
     {
@@ -34,7 +35,8 @@ internal static class SplitLines
             while (true)
             {
                 OcrLine c = current;
-                OcrLine? next = lines.Where(l => !ReferenceEquals(l, left) && !joined.ContainsKey(l) && SameRow(c, l, body))
+                OcrLine? next = lines.Where(l => !ReferenceEquals(l, left) && !joined.ContainsKey(l) && SameRow(c, l, body) &&
+                                                 !StartsColumn(l, lines, body))
                                      .OrderBy(l => l.Bounds.Left).FirstOrDefault();
                 if (next == null)
                 {
@@ -83,6 +85,11 @@ internal static class SplitLines
         return gap >= -h / 2 && gap <= MaxGap * body && Math.Abs(middleA - middleB) <= 0.4 * h &&
                Math.Abs(a.Bounds.Height - b.Bounds.Height) <= 0.5 * Math.Max(a.Bounds.Height, b.Bounds.Height);
     }
+
+    // Two or more other lines (on other rows) start where the line starts: it is a line of a column.
+    private static bool StartsColumn(OcrLine line, List<OcrLine> lines, int body) =>
+        lines.Count(l => !ReferenceEquals(l, line) && Math.Abs(l.Bounds.Left - line.Bounds.Left) <= body / 2 &&
+                         Math.Abs(l.Bounds.Top - line.Bounds.Top) > body / 2) >= 2;
 
     private static OcrLine Merge(OcrLine a, OcrLine b) => a with
     {

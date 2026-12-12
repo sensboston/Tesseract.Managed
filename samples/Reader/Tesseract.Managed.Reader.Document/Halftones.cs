@@ -100,15 +100,33 @@ internal static class Halftones
             toMaskX_ = 1.0 / (factor * sx);
             toMaskY_ = 1.0 / (factor * sy);
             Boxa boxes = mask.ConnCompBB(8);
+            var parts = new List<OcrRect>();
             for (int i = 0; i < boxes.Count; i++)
             {
                 Box b = boxes.GetBox(i, L.L_CLONE);
-                var r = new OcrRect((int)(b.X / toMaskX_), (int)(b.Y / toMaskY_), (int)(b.Width / toMaskX_), (int)(b.Height / toMaskY_));
-                if (r.Width >= MinSide && r.Height >= MinSide)
+                parts.Add(new OcrRect((int)(b.X / toMaskX_), (int)(b.Y / toMaskY_), (int)(b.Width / toMaskX_), (int)(b.Height / toMaskY_)));
+            }
+            // Parts of one picture (two figures of a drawing) whose boxes overlap or nearly touch are one picture.
+            int near = (int)(0.01 * image.Width * sx);
+            for (bool merged = true; merged;)
+            {
+                merged = false;
+                for (int i = 0; i < parts.Count && !merged; i++)
                 {
-                    Regions.Add(r);
+                    for (int j = i + 1; j < parts.Count && !merged; j++)
+                    {
+                        OcrRect a = parts[i];
+                        OcrRect c = parts[j];
+                        if (a.Left - near < c.Right && c.Left - near < a.Right && a.Top - near < c.Bottom && c.Top - near < a.Bottom)
+                        {
+                            parts[i] = Union(new[] { a, c });
+                            parts.RemoveAt(j);
+                            merged = true;
+                        }
+                    }
                 }
             }
+            Regions.AddRange(parts.Where(r => r.Width >= MinSide && r.Height >= MinSide));
         }
 
         public List<OcrRect> Regions { get; } = new();

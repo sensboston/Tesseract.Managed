@@ -626,7 +626,7 @@ public partial class MainView : UserControl, IDialogHost
             Document.Page view = await Task.Run(() => BookBuilder.BuildPage(index, new BuilderPage(page, () => book.Source.GetPage(index))));
             if (request == resultRequest_)
             {
-                pageContent_.Show(view);
+                pageContent_.Show(view, keepScroll: true);
             }
         }
         catch (Exception e) when (e is not OutOfMemoryException)

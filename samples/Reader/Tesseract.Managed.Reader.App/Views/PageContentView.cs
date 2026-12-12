@@ -27,6 +27,9 @@ public sealed class PageContentView : ScrollViewer
     // is a quarter of the panel wide, whatever the resolution of the scan.
     private readonly List<(Image Image, double Share)> pictures_ = new();
 
+    // A ScrollViewer subclass must ask for the theme of ScrollViewer, or it gets no working scroll presenter.
+    protected override Type StyleKeyOverride => typeof(ScrollViewer);
+
     public PageContentView()
     {
         HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled;
@@ -43,9 +46,13 @@ public sealed class PageContentView : ScrollViewer
         }
     }
 
-    /// <summary>Shows a page; null shows nothing.</summary>
-    public void Show(Page? page)
+    /// <summary>
+    /// Shows a page; null shows nothing. A new page starts at the top; <paramref name="keepScroll"/> keeps the place in the text
+    /// (the same page again, now with its pictures).
+    /// </summary>
+    public void Show(Page? page, bool keepScroll = false)
     {
+        Vector offset = Offset;
         blocks_.Children.Clear();
         pictures_.Clear();
         ScrollToHome();
@@ -70,6 +77,10 @@ public sealed class PageContentView : ScrollViewer
             }
         }
         SizePictures();
+        if (keepScroll)
+        {
+            Offset = offset;
+        }
     }
 
     private static Control ParagraphOf(Paragraph paragraph)

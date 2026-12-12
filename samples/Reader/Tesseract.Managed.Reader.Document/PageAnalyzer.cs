@@ -182,7 +182,66 @@ internal static class PageAnalyzer
             }
             blocks.Add(MakeParagraph(index, item, next, ocr, options, reference, bodyLeft, bodyRight, dpi));
         }
+
+        // Pass 3: the pictures that the text flows around.
+        WrapPictures(blocks, bodyLeft, bodyRight);
         return new Page(index, ocr.Width, ocr.Height, dpi, blocks);
+    }
+
+    // A picture is wrapped by the text when it is narrow (at most 65% of the text column), stands at one side of the column,
+    // has text beside it on the other side and none on its own side, and a body paragraph runs over its width (above, below,
+    // or around it). The last test tells a wrapped picture from a picture in one of two columns: there no paragraph spans
+    // both columns. A wrapped picture moves before the first paragraph beside it: a reflowed book anchors it there, and the
+    // engine often reads the picture after the text that flows around it.
+    private static void WrapPictures(List<Block> blocks, double bodyLeft, double bodyRight)
+    {
+        double column = bodyRight - bodyLeft;
+        if (column <= 0)
+        {
+            return;
+        }
+        for (int i = 0; i < blocks.Count; i++)
+        {
+            if (blocks[i] is not Picture picture)
+            {
+                continue;
+            }
+            Rect p = picture.Bounds;
+            double share = Math.Clamp(p.Width / column, 0, 1);
+            blocks[i] = picture = picture with { ColumnShare = share };
+            double leftGap = p.Left - bodyLeft;
+            double rightGap = bodyRight - (p.Left + p.Width);
+            Wrap side = leftGap <= rightGap ? Wrap.Left : Wrap.Right;
+            if (share > 0.65 || Math.Min(leftGap, rightGap) > 0.15 * column)
+            {
+                continue;
+            }
+            bool OnTextSide(Rect t) => side == Wrap.Left ? t.Left + t.Width > p.Left + p.Width : t.Left < p.Left;
+            bool OnOwnSide(Rect t) => side == Wrap.Left ? t.Left + t.Width <= p.Left : t.Left >= p.Left + p.Width;
+            List<Paragraph> beside = blocks.OfType<Paragraph>()
+                .Where(t => Math.Min(t.Bounds.Top + t.Bounds.Height, p.Top + p.Height) - Math.Max(t.Bounds.Top, p.Top) > 0)
+                .ToList();
+            bool spanned = blocks.OfType<Paragraph>().Any(t =>
+                t.Style.HeadingLevel == 0 &&
+                Math.Min(t.Bounds.Left + t.Bounds.Width, p.Left + p.Width) - Math.Max(t.Bounds.Left, p.Left) >= 0.8 * p.Width &&
+                OnTextSide(t.Bounds) &&
+                Math.Abs(t.Bounds.Top + t.Bounds.Height / 2.0 - (p.Top + p.Height / 2.0)) < 1.5 * p.Height);
+            if (!spanned || !beside.Any(t => OnTextSide(t.Bounds)) || beside.Any(t => OnOwnSide(t.Bounds)))
+            {
+                continue;
+            }
+            picture = picture with { Wrap = side };
+            int first = blocks.FindIndex(b => b is Paragraph t && beside.Contains(t) && OnTextSide(t.Bounds));
+            blocks.RemoveAt(i);
+            if (first >= 0 && first < i)
+            {
+                blocks.Insert(first, picture);
+            }
+            else
+            {
+                blocks.Insert(i, picture);
+            }
+        }
     }
 
     private static bool IsTextType(PolyBlockType type) =>

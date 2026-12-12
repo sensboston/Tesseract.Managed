@@ -18,8 +18,12 @@ public abstract record Block(int PageIndex, Rect Bounds);
 /// <summary>A paragraph of text.</summary>
 public sealed record Paragraph(int PageIndex, Rect Bounds, ParagraphStyle Style, IReadOnlyList<Span> Spans) : Block(PageIndex, Bounds);
 
-/// <summary>A picture cropped from the page image, as PNG.</summary>
-public sealed record Picture(int PageIndex, Rect Bounds, byte[] Png, int PixelWidth, int PixelHeight, string? Caption) : Block(PageIndex, Bounds);
+/// <summary>
+/// A picture cropped from the page image, as PNG. <paramref name="Wrap"/> tells whether the text of the page flows around it
+/// and on which side the picture stands; <paramref name="ColumnShare"/> is its width as a share of the text column (0..1).
+/// </summary>
+public sealed record Picture(int PageIndex, Rect Bounds, byte[] Png, int PixelWidth, int PixelHeight, string? Caption,
+                             Wrap Wrap = Wrap.None, double ColumnShare = 1) : Block(PageIndex, Bounds);
 
 /// <summary>A table: the cell texts by row.</summary>
 public sealed record Table(int PageIndex, Rect Bounds, IReadOnlyList<IReadOnlyList<string>> Rows) : Block(PageIndex, Bounds);
@@ -29,6 +33,9 @@ public sealed record Span(string Text, bool Bold, bool Italic, float? SizePt, st
 
 /// <summary>The style of a paragraph.</summary>
 public sealed record ParagraphStyle(int HeadingLevel /*0 = body, 1..3*/, Alignment Alignment, bool FirstLineIndent);
+
+/// <summary>How the text flows around a picture: not at all, or the picture stands at the left or the right of the text.</summary>
+public enum Wrap { None, Left, Right }
 
 /// <summary>The alignment of a paragraph.</summary>
 public enum Alignment { Left, Center, Right, Justify }

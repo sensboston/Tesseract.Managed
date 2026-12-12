@@ -1,6 +1,7 @@
 // The DOCX exporter (DocumentFormat.OpenXml): the styles Normal, Heading1..3, BodyIndent (Normal with a first line indent),
-// Caption and TableGrid; runs with bold, italic, size and language; inline pictures sized by the dpi of their page; tables with
-// a grid. The page is A4 with 2 cm margins.
+// Caption and TableGrid; runs with bold, italic, size and language; inline pictures sized by the dpi of their page, floating
+// pictures (the text flows around them) sized by their share of the column; tables with a grid. The page is A4 with 2 cm
+// margins.
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -56,15 +57,32 @@ public static class DocxExporter
             {
                 body.AppendChild(HeadingParagraph(section.Title!.Trim(), 1));
             }
+            // A picture that the text flows around is anchored in the paragraph that follows it.
+            W.Run? floating = null;
             foreach (Block block in section.Blocks)
             {
+                if (floating != null && block is not Paragraph)
+                {
+                    body.AppendChild(new W.Paragraph(floating));
+                    floating = null;
+                }
                 switch (block)
                 {
                     case Paragraph paragraph:
                         if (TextUtil.PlainText(paragraph.Spans).Trim().Length > 0)
                         {
-                            body.AppendChild(BodyParagraph(paragraph));
+                            W.Paragraph element = BodyParagraph(paragraph);
+                            if (floating != null)
+                            {
+                                element.InsertAt(floating, element.ParagraphProperties == null ? 0 : 1);
+                                floating = null;
+                            }
+                            body.AppendChild(element);
                         }
+                        break;
+                    // Word cannot keep a caption with a floating picture without a text box: such a picture stays in the flow.
+                    case Picture { Wrap: not Wrap.None, Caption: null or "" } picture:
+                        floating = FloatingRun(context, picture);
                         break;
                     case Picture picture:
                         body.AppendChild(PictureParagraph(context, picture));
@@ -78,6 +96,10 @@ public static class DocxExporter
                         body.AppendChild(new W.Paragraph());
                         break;
                 }
+            }
+            if (floating != null)
+            {
+                body.AppendChild(new W.Paragraph(floating));
             }
         }
         // A body must end with a paragraph and then the section properties (page size and margins).
@@ -284,12 +306,7 @@ public static class DocxExporter
 
     private static W.Paragraph PictureParagraph(Context context, Picture picture)
     {
-        ImagePart image = context.Main.AddImagePart(ImagePartType.Png);
-        using (var data = new MemoryStream(picture.Png, false))
-        {
-            image.FeedData(data);
-        }
-        string relationship = context.Main.GetIdOfPart(image);
+        string relationship = AddImage(context, picture);
 
         // The size in the flow: the pixels of the crop at the resolution of its page, not wider than the text.
         int dpi = picture.PageIndex >= 0 && picture.PageIndex < context.Book.Pages.Count
@@ -304,24 +321,13 @@ public static class DocxExporter
         height = Math.Max(1, (long)(height * scale));
 
         uint id = context.NextPictureId++;
-        string name = "Picture " + id.ToString(CultureInfo.InvariantCulture);
         var drawing = new W.Drawing(
             new DW.Inline(
                 new DW.Extent { Cx = width, Cy = height },
                 new DW.EffectExtent { LeftEdge = 0L, TopEdge = 0L, RightEdge = 0L, BottomEdge = 0L },
-                new DW.DocProperties { Id = id, Name = name, Description = picture.Caption ?? string.Empty },
+                new DW.DocProperties { Id = id, Name = PictureName(id), Description = picture.Caption ?? string.Empty },
                 new DW.NonVisualGraphicFrameDrawingProperties(new A.GraphicFrameLocks { NoChangeAspect = true }),
-                new A.Graphic(
-                    new A.GraphicData(
-                        new PIC.Picture(
-                            new PIC.NonVisualPictureProperties(
-                                new PIC.NonVisualDrawingProperties { Id = 0U, Name = name + ".png" },
-                                new PIC.NonVisualPictureDrawingProperties()),
-                            new PIC.BlipFill(new A.Blip { Embed = relationship }, new A.Stretch(new A.FillRectangle())),
-                            new PIC.ShapeProperties(
-                                new A.Transform2D(new A.Offset { X = 0L, Y = 0L }, new A.Extents { Cx = width, Cy = height }),
-                                new A.PresetGeometry(new A.AdjustValueList()) { Preset = A.ShapeTypeValues.Rectangle })))
-                    { Uri = "http://schemas.openxmlformats.org/drawingml/2006/picture" }))
+                Graphic(id, relationship, width, height))
             {
                 DistanceFromTop = 0U, DistanceFromBottom = 0U, DistanceFromLeft = 0U, DistanceFromRight = 0U,
             });
@@ -329,6 +335,62 @@ public static class DocxExporter
             new W.ParagraphProperties(new W.KeepNext(), new W.Justification { Val = W.JustificationValues.Center }),
             new W.Run(drawing));
     }
+
+    // A picture that the text flows around: anchored at the left or the right of the column, as wide as its share of the
+    // column on the page, with the text on the other side (wrap square).
+    private static W.Run FloatingRun(Context context, Picture picture)
+    {
+        string relationship = AddImage(context, picture);
+        long textWidth = (PageWidth - 2L * Margin) * EmuPerTwip;
+        long width = Math.Max(1, (long)(textWidth * Math.Clamp(picture.ColumnShare, 0.1, 1)));
+        long height = Math.Max(1, width * Math.Max(1, picture.PixelHeight) / Math.Max(1, picture.PixelWidth));
+        const uint Gap = 114300; // 0.125 inch between the picture and the text
+        uint id = context.NextPictureId++;
+        var anchor = new DW.Anchor(
+            new DW.SimplePosition { X = 0L, Y = 0L },
+            new DW.HorizontalPosition(new DW.HorizontalAlignment(picture.Wrap == Wrap.Left ? "left" : "right"))
+            {
+                RelativeFrom = DW.HorizontalRelativePositionValues.Column,
+            },
+            new DW.VerticalPosition(new DW.PositionOffset("0")) { RelativeFrom = DW.VerticalRelativePositionValues.Paragraph },
+            new DW.Extent { Cx = width, Cy = height },
+            new DW.EffectExtent { LeftEdge = 0L, TopEdge = 0L, RightEdge = 0L, BottomEdge = 0L },
+            new DW.WrapSquare { WrapText = DW.WrapTextValues.BothSides },
+            new DW.DocProperties { Id = id, Name = PictureName(id), Description = string.Empty },
+            new DW.NonVisualGraphicFrameDrawingProperties(new A.GraphicFrameLocks { NoChangeAspect = true }),
+            Graphic(id, relationship, width, height))
+        {
+            DistanceFromTop = 0U, DistanceFromBottom = Gap,
+            DistanceFromLeft = picture.Wrap == Wrap.Right ? Gap : 0U,
+            DistanceFromRight = picture.Wrap == Wrap.Left ? Gap : 0U,
+            SimplePos = false, RelativeHeight = 1U, BehindDoc = false, Locked = false, LayoutInCell = true, AllowOverlap = false,
+        };
+        return new W.Run(new W.Drawing(anchor));
+    }
+
+    private static string AddImage(Context context, Picture picture)
+    {
+        ImagePart image = context.Main.AddImagePart(ImagePartType.Png);
+        using (var data = new MemoryStream(picture.Png, false))
+        {
+            image.FeedData(data);
+        }
+        return context.Main.GetIdOfPart(image);
+    }
+
+    private static string PictureName(uint id) => "Picture " + id.ToString(CultureInfo.InvariantCulture);
+
+    private static A.Graphic Graphic(uint id, string relationship, long width, long height) =>
+        new(new A.GraphicData(
+            new PIC.Picture(
+                new PIC.NonVisualPictureProperties(
+                    new PIC.NonVisualDrawingProperties { Id = 0U, Name = PictureName(id) + ".png" },
+                    new PIC.NonVisualPictureDrawingProperties()),
+                new PIC.BlipFill(new A.Blip { Embed = relationship }, new A.Stretch(new A.FillRectangle())),
+                new PIC.ShapeProperties(
+                    new A.Transform2D(new A.Offset { X = 0L, Y = 0L }, new A.Extents { Cx = width, Cy = height }),
+                    new A.PresetGeometry(new A.AdjustValueList()) { Preset = A.ShapeTypeValues.Rectangle })))
+        { Uri = "http://schemas.openxmlformats.org/drawingml/2006/picture" });
 
     private static W.Table TableElement(Table source)
     {

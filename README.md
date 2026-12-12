@@ -29,6 +29,13 @@ EPUB, DOCX, searchable PDF or text, with the language detected automatically. It
 code on Windows, Linux and macOS. Download it from [Releases](https://github.com/sensboston/Tesseract.Managed/releases/tag/reader-v1.0.0):
 one file per platform, nothing to install.
 
+**Try it in the browser: [freeocr.app](https://freeocr.app).** The same app, compiled to WebAssembly. The pages are recognized
+by a small server of the site (two ARM cores, so a whole book may wait its turn; the page images are not kept), or, if you
+turn that off in Settings, right in your browser on all cores, which is several times slower. Sample books:
+[DjVu](https://freeocr.app/?open=samples/francisofassisi.djvu), [PDF](https://freeocr.app/?open=samples/francisofassisi.pdf).
+The browser head and the server are samples too: [Reader.Browser](samples/Reader/Tesseract.Managed.Reader.Browser),
+[Reader.Server](samples/Reader/Tesseract.Managed.Reader.Server).
+
 | Windows | Linux (Ubuntu, ARM64) | macOS |
 |:---:|:---:|:---:|
 | [<img src="samples/Reader/screenshots/windows.png" width="280" alt="Reader on Windows">](samples/Reader/screenshots/windows.png) | [<img src="samples/Reader/screenshots/linux.png" width="280" alt="Reader on Linux">](samples/Reader/screenshots/linux.png) | [<img src="samples/Reader/screenshots/macos.png" width="280" alt="Reader on macOS">](samples/Reader/screenshots/macos.png) |

@@ -67,7 +67,7 @@ public sealed class LanguagesDialog : Dialog
             }
         };
 
-        auto_.Content = new TextBlock { Text = "Autoselect from the ticked languages (from all if none is ticked)", TextWrapping = TextWrapping.Wrap };
+        auto_.Content = new TextBlock { Text = "Autoselect from the ticked languages (from all if fewer than two are ticked)", TextWrapping = TextWrapping.Wrap };
         manual_.Content = new TextBlock { Text = "Use the ticked languages, the first ticked is the main one", TextWrapping = TextWrapping.Wrap };
         auto_.IsChecked = settings.AutoLanguage;
         manual_.IsChecked = !settings.AutoLanguage;

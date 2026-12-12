@@ -5,6 +5,11 @@ It uses the public API of the library only (`OcrModel`, `OcrEnginePool`, the `Oc
 and the Document library of the sample (`../Tesseract.Managed.Reader.Document`) for the language detection, the builder and
 the exporters.
 
+The views, the dialogs (panels over the main view), the page sources and the settings are in
+[Tesseract.Managed.Reader.App](../Tesseract.Managed.Reader.App); this project is the desktop head around them: the window,
+its size and place, the menu and the command line. The browser head is
+[Tesseract.Managed.Reader.Browser](../Tesseract.Managed.Reader.Browser/README.md) ([freeocr.app](https://freeocr.app)).
+
 ```
 dotnet run --project samples/Reader/Tesseract.Managed.Reader
 dotnet run --project samples/Reader/Tesseract.Managed.Reader -- book.pdf
@@ -20,12 +25,14 @@ Ready builds, one file per platform: [Releases](https://github.com/sensboston/Te
 - **Open**: a PDF (the page images are taken out with PdfPig: JPEG, Flate, CCITT, JBIG2), a DjVu file, a folder of images
   (png, jpg, tif, bmp ..., natural order: page2 before page10), or some image files. Drag and drop works too.
 - **Pages**: thumbnails on the left, the page in the middle with the blocks that the layout analysis found (text blue, pictures
-  green, tables orange; wheel zooms, drag moves, double click shows the whole page), the recognized text on the right.
+  green, tables orange; wheel zooms, drag moves, double click shows the whole page) and, on the right behind a splitter, the
+  recognized page as the book will have it: headings, paragraphs, the pictures cut out of the scan with their captions, tables.
 - **Recognize all**: pages are recognized in the background by the engines of an `OcrEnginePool`, with progress per page and a
   Cancel button. The window stays responsive. Results are kept per page. Page images are read from the source when they are
   needed, so a book of hundreds of pages does not sit in memory.
 - **Language**: a drop-down on the tool bar. "Autoselect" detects the language of the book in the background as soon as it is
-  open (the result is shown next to the box) among the languages listed in it; below are the recent choices and the installed
+  open (the result is shown next to the box) among the languages listed in it (all installed ones when fewer than two are
+  ticked); below are the recent choices and the installed
   languages, for example "Russian; English" (the first one is the main language). "More languages..." (Ctrl+L) lists all
   installed models with a filter: tick the ones Autoselect picks from, or the ones to use as they are.
 - **Settings**: the tessdata folder (a folder with `.traineddata` files, or with `tessdata_fast` and `tessdata_best` inside:

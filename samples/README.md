@@ -16,6 +16,9 @@ Small console programs (net10.0, one `Program.cs` each) that use only the public
 | [Cancel](Cancel/Program.cs) | Async recognition with a progress bar and a timeout. |
 | [BrowserOcr](BrowserOcr/README.md) | The engine in the browser (Blazor WebAssembly, SIMD, AOT); a page fetches a model and an image and shows the text. |
 | [Tesseract.Managed.Cli](Tesseract.Managed.Cli) | Mirrors the native `tesseract` command line. |
+| [Reader](Reader/Tesseract.Managed.Reader/README.md) | A desktop app (Avalonia): scanned books (PDF, DjVu, images) to FB2, EPUB, DOCX, searchable PDF. |
+| [Reader.Browser](Reader/Tesseract.Managed.Reader.Browser/README.md) | The same app in the browser (WebAssembly, threads); live at [freeocr.app](https://freeocr.app). |
+| [Reader.Server](Reader/Tesseract.Managed.Reader.Server/README.md) | The recognition server of the browser app (ASP.NET Core). |
 
 ## Run without arguments
 

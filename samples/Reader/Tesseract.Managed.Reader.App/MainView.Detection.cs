@@ -40,8 +40,7 @@ public partial class MainView
             return null;
         }
         IReadOnlyList<string> installed = ModelFolder.Languages(folder);
-        List<string> expected = settings_.ExpectedLanguages.Where(installed.Contains).ToList();
-        IReadOnlyList<string> candidates = expected.Count > 0 ? expected : installed;
+        IReadOnlyList<string> candidates = settings_.AutoCandidates(installed);
         if (candidates.Count == 0)
         {
             return null;

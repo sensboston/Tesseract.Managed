@@ -40,6 +40,16 @@ public sealed class AppSettings
     // The most combinations kept in RecentLanguages.
     private const int MaxRecent = 6;
 
+    /// <summary>
+    /// The languages Autoselect picks from: the ticked ones that are installed, or all installed when fewer than two are ticked
+    /// (with one there is nothing to choose: a Russian book would be read as English).
+    /// </summary>
+    public IReadOnlyList<string> AutoCandidates(IReadOnlyList<string> installed)
+    {
+        List<string> ticked = ExpectedLanguages.Where(installed.Contains).ToList();
+        return ticked.Count >= 2 ? ticked : installed;
+    }
+
     /// <summary>Uses the given languages as they are, and puts them first in <see cref="RecentLanguages"/>.</summary>
     public void ChooseManual(IReadOnlyList<string> codes)
     {

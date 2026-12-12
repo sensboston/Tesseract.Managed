@@ -747,10 +747,8 @@ public partial class MainView : UserControl, IDialogHost
             }
         }
 
-        List<string> among = settings_.ExpectedLanguages.Where(installed.Contains).ToList();
-        string autoText = "Autoselect: " + (among.Count > 0 ? LanguageNames.Of(among)
-                                            : installed.Count is > 0 and <= MaxSingleLanguages ? LanguageNames.Of(installed)
-                                            : "all installed languages");
+        IReadOnlyList<string> among = settings_.AutoCandidates(installed);
+        string autoText = "Autoselect: " + (among.Count <= MaxSingleLanguages ? LanguageNames.Of(among) : "all installed languages");
         fillingLanguages_ = true;
         try
         {
@@ -910,7 +908,6 @@ public partial class MainView : UserControl, IDialogHost
             }
         }
         IReadOnlyList<string> installed = ModelFolder.Languages(folder);
-        List<string> expected = settings_.ExpectedLanguages.Where(installed.Contains).ToList();
         List<string> manual = settings_.ManualLanguages.Where(installed.Contains).ToList();
         if (!settings_.AutoLanguage && manual.Count == 0)
         {
@@ -930,7 +927,7 @@ public partial class MainView : UserControl, IDialogHost
             if (settings_.AutoLanguage)
             {
                 status_.Text = "Detecting the language...";
-                IReadOnlyList<string> candidates = expected.Count > 0 ? expected : installed;
+                IReadOnlyList<string> candidates = settings_.AutoCandidates(installed);
                 var detect = Stopwatch.StartNew();
                 var detected = await DetectedLanguagesAsync(book, folder, candidates, token);
                 Log($"language: {detect.Elapsed.TotalSeconds:0.000} s");

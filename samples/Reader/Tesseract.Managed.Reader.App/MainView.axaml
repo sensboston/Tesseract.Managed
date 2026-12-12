@@ -134,49 +134,56 @@
       </ListBox>
     </Border>
 
-    <!-- Recognized text of the page -->
-    <Border DockPanel.Dock="Right" Width="380" BorderThickness="1,0,0,0"
-            BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}">
-      <DockPanel Margin="10">
-        <TextBlock x:Name="PageInfo" DockPanel.Dock="Top" Margin="0,0,0,6" TextWrapping="Wrap" Opacity="0.8" />
-        <TextBox x:Name="PageText" IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap" FontSize="14" />
-      </DockPanel>
-    </Border>
-
-    <!-- The page -->
-    <DockPanel Margin="10">
-      <Border Background="#20808080" CornerRadius="4">
-        <Panel x:Name="ViewPanel" Background="Transparent">
-          <Grid x:Name="PageGrid">
-            <Image x:Name="PageImage" Stretch="Uniform" />
-            <views:BlockOverlay x:Name="Overlay" IsHitTestVisible="False" />
-          </Grid>
-          <TextBlock x:Name="Hint" HorizontalAlignment="Center" VerticalAlignment="Center" TextAlignment="Center"
-                     TextWrapping="Wrap" MaxWidth="520" Opacity="0.75" FontSize="15" IsHitTestVisible="False" />
-          <!-- The controls of the view float over the page: faint until the mouse comes to the page. -->
-          <Border x:Name="PageBar" Classes="pagebar">
-            <StackPanel Orientation="Horizontal" Spacing="2">
-              <Button x:Name="ZoomOutButton" Classes="tool" ToolTip.Tip="Zoom out (Ctrl+-)"><Image Source="{DynamicResource IconZoomOut}" /></Button>
-              <Button x:Name="FitButton" Classes="tool" ToolTip.Tip="The whole page (Ctrl+0). The wheel zooms, dragging moves the page, a double click shows it whole.">
-                <TextBlock x:Name="ZoomText" Text="Fit" MinWidth="44" TextAlignment="Center" />
-              </Button>
-              <Button x:Name="ZoomInButton" Classes="tool" ToolTip.Tip="Zoom in (Ctrl+=)"><Image Source="{DynamicResource IconZoomIn}" /></Button>
-              <Border Classes="separator" />
-              <ToggleButton x:Name="ShowBlocks" Classes="tool" IsChecked="True" ToolTip.Tip="Show the blocks that the layout analysis found (Ctrl+B)">
-                <StackPanel>
-                  <Image Source="{DynamicResource IconBlocks}" />
-                  <StackPanel x:Name="Legend" Classes="legend">
-                    <StackPanel><Ellipse Fill="#3070E0" /><TextBlock Text="text" /></StackPanel>
-                    <StackPanel><Ellipse Fill="#20A040" /><TextBlock Text="picture" /></StackPanel>
-                    <StackPanel><Ellipse Fill="#F08020" /><TextBlock Text="table" /></StackPanel>
+    <!-- The page and its recognized text, with a splitter between them; neither can be dragged closed. -->
+    <Grid x:Name="Body" ColumnDefinitions="*,Auto,380">
+      <!-- The page -->
+      <DockPanel Grid.Column="0" Margin="10">
+        <Border Background="#20808080" CornerRadius="4">
+          <Panel x:Name="ViewPanel" Background="Transparent">
+            <Grid x:Name="PageGrid">
+              <Image x:Name="PageImage" Stretch="Uniform" />
+              <views:BlockOverlay x:Name="Overlay" IsHitTestVisible="False" />
+            </Grid>
+            <TextBlock x:Name="Hint" HorizontalAlignment="Center" VerticalAlignment="Center" TextAlignment="Center"
+                       TextWrapping="Wrap" MaxWidth="520" Opacity="0.75" FontSize="15" IsHitTestVisible="False" />
+            <!-- The controls of the view float over the page: faint until the mouse comes to the page. -->
+            <Border x:Name="PageBar" Classes="pagebar">
+              <StackPanel Orientation="Horizontal" Spacing="2">
+                <Button x:Name="ZoomOutButton" Classes="tool" ToolTip.Tip="Zoom out (Ctrl+-)"><Image Source="{DynamicResource IconZoomOut}" /></Button>
+                <Button x:Name="FitButton" Classes="tool" ToolTip.Tip="The whole page (Ctrl+0). The wheel zooms, dragging moves the page, a double click shows it whole.">
+                  <TextBlock x:Name="ZoomText" Text="Fit" MinWidth="44" TextAlignment="Center" />
+                </Button>
+                <Button x:Name="ZoomInButton" Classes="tool" ToolTip.Tip="Zoom in (Ctrl+=)"><Image Source="{DynamicResource IconZoomIn}" /></Button>
+                <Border Classes="separator" />
+                <ToggleButton x:Name="ShowBlocks" Classes="tool" IsChecked="True" ToolTip.Tip="Show the blocks that the layout analysis found (Ctrl+B)">
+                  <StackPanel>
+                    <Image Source="{DynamicResource IconBlocks}" />
+                    <StackPanel x:Name="Legend" Classes="legend">
+                      <StackPanel><Ellipse Fill="#3070E0" /><TextBlock Text="text" /></StackPanel>
+                      <StackPanel><Ellipse Fill="#20A040" /><TextBlock Text="picture" /></StackPanel>
+                      <StackPanel><Ellipse Fill="#F08020" /><TextBlock Text="table" /></StackPanel>
+                    </StackPanel>
                   </StackPanel>
-                </StackPanel>
-              </ToggleButton>
-            </StackPanel>
-          </Border>
-        </Panel>
+                </ToggleButton>
+              </StackPanel>
+            </Border>
+          </Panel>
+        </Border>
+      </DockPanel>
+
+      <GridSplitter x:Name="Splitter" Grid.Column="1" Width="5" ResizeDirection="Columns" Background="Transparent"
+                    ToolTip.Tip="Drag to change the width of the text" />
+
+      <!-- Recognized text of the page -->
+      <Border Grid.Column="2" BorderThickness="1,0,0,0"
+              BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}">
+        <DockPanel Margin="10">
+          <TextBlock x:Name="PageInfo" DockPanel.Dock="Top" Margin="0,0,0,6" TextWrapping="Wrap" Opacity="0.8" />
+          <TextBox x:Name="PageText" IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap" FontSize="14" />
+        </DockPanel>
       </Border>
-    </DockPanel>
+
+    </Grid>
 
   </DockPanel>
 

@@ -57,6 +57,9 @@ public sealed class AppSettings
     /// <summary>Recognize on the server of the site when there is one (browser head); false to recognize in the browser.</summary>
     public bool UseServer { get; set; } = true;
 
+    /// <summary>The width of the panel of the recognized text, in units of the window.</summary>
+    public double TextPanelWidth { get; set; } = 380;
+
     /// <summary>The folder of the last Open and Export dialogs.</summary>
     public string LastFolder { get; set; } = "";
 

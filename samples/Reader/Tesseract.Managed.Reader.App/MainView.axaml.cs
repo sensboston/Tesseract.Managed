@@ -153,6 +153,17 @@ public partial class MainView : UserControl, IDialogHost
         Get<Border>("PageBar").PointerPressed += (_, e) => e.Handled = true;
         viewPanel_ = Get<Panel>("ViewPanel");
         pageGrid_ = Get<Grid>("PageGrid");
+        // The splitter between the page and its text: both keep a useful width, and the width of the text is kept between
+        // sessions.
+        Grid body = Get<Grid>("Body");
+        body.ColumnDefinitions[0].MinWidth = 300;
+        body.ColumnDefinitions[2].MinWidth = 220;
+        body.ColumnDefinitions[2].Width = new GridLength(Math.Max(220, settings_.TextPanelWidth));
+        Get<GridSplitter>("Splitter").DragCompleted += (_, _) =>
+        {
+            settings_.TextPanelWidth = Math.Round(body.ColumnDefinitions[2].ActualWidth);
+            settings_.Save();
+        };
         dialogLayer_ = Get<Border>("DialogLayer");
         dialogTitle_ = Get<TextBlock>("DialogTitle");
         dialogContent_ = Get<ContentControl>("DialogContent");

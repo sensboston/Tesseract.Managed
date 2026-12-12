@@ -141,15 +141,15 @@
     </Border>
 
     <!-- Thumbnails -->
-    <Border x:Name="ThumbsPanel" DockPanel.Dock="Left" Width="150" BorderThickness="0,0,1,0"
+    <Border x:Name="ThumbsPanel" DockPanel.Dock="Left" Width="124" BorderThickness="0,0,1,0"
             BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}">
       <ListBox x:Name="Thumbs">
         <ListBox.ItemTemplate>
           <DataTemplate x:DataType="local:PageItem">
             <StackPanel Spacing="2" Margin="0,4">
-              <Panel Width="110" Height="140">
+              <Panel Width="92" Height="118">
                 <Grid HorizontalAlignment="Center" VerticalAlignment="Center">
-                  <Image Source="{Binding Thumbnail}" MaxWidth="110" MaxHeight="140" Stretch="Uniform" />
+                  <Image Source="{Binding Thumbnail}" MaxWidth="92" MaxHeight="118" Stretch="Uniform" />
                   <views:ThumbnailShade Remaining="{Binding Remaining}" Running="{Binding Running}" />
                 </Grid>
               </Panel>

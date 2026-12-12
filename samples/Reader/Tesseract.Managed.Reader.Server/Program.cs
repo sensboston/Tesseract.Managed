@@ -3,8 +3,9 @@
 // back as JSON, made by the same engine with the same options as the desktop Reader.
 //
 //   GET  /api/health                                   200 when the server runs
-//   POST /api/ocr?lang=rus+eng&best=0&pdf=0            body: the page image; answer: the OcrPage
-//   POST /api/detect?candidates=eng+rus+spa&best=0     form: the page images ("pages"); answer: the LanguageDetectionResult
+//   POST /api/ocr?lang=rus+eng&best=1&pdf=0            body: the page image; answer: the OcrPage
+//   POST /api/detect?candidates=eng+rus+spa&best=1     form: the page images ("pages"); answer: the LanguageDetectionResult
+// Without best the best models are used (best=0 for the fast ones).
 //
 // The models are a tessdata folder with fast/ and best/ in it, like next to the desktop Reader ("Models" in the configuration,
 // --Models DIR). The pages are recognized one per processor at a time; the others wait in a short queue, and when it is full the
@@ -53,7 +54,7 @@ app.MapPost("/api/ocr", async (HttpRequest request, string lang, int? best, int?
 {
     using var body = new MemoryStream();
     await request.Body.CopyToAsync(body, token);
-    return await service.RunAsync(() => service.Recognize(body.ToArray(), lang, best == 1, pdf == 1), token);
+    return await service.RunAsync(() => service.Recognize(body.ToArray(), lang, best != 0, pdf == 1), token);
 });
 
 app.MapPost("/api/detect", async (HttpRequest request, string candidates, int? best, CancellationToken token) =>
@@ -66,7 +67,7 @@ app.MapPost("/api/detect", async (HttpRequest request, string candidates, int? b
         await file.CopyToAsync(data, token);
         images.Add(data.ToArray());
     }
-    return await service.RunAsync(() => service.Detect(images, candidates, best == 1), token);
+    return await service.RunAsync(() => service.Detect(images, candidates, best != 0), token);
 });
 
 app.Run();

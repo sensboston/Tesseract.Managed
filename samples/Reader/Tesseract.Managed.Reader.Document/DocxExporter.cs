@@ -1,6 +1,7 @@
 // The DOCX exporter (DocumentFormat.OpenXml): the styles Normal, Heading1..3, BodyIndent (Normal with a first line indent),
-// Caption and TableGrid; runs with bold, italic, size and language; inline pictures sized by the dpi of their page; tables with
-// a grid. The page is A4 with 2 cm margins.
+// Caption and TableGrid; runs with bold, italic, size and language; inline pictures sized by the dpi of their page; pictures
+// that the text flows around in a floating table with their caption, as wide as their share of the column; tables with a
+// grid. The page is A4 with 2 cm margins.
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -65,6 +66,9 @@ public static class DocxExporter
                         {
                             body.AppendChild(BodyParagraph(paragraph));
                         }
+                        break;
+                    case Picture { Wrap: not Wrap.None } picture:
+                        body.AppendChild(FloatingTable(context, picture));
                         break;
                     case Picture picture:
                         body.AppendChild(PictureParagraph(context, picture));
@@ -282,14 +286,9 @@ public static class DocxExporter
         return paragraph;
     }
 
-    private static W.Paragraph PictureParagraph(Context context, Picture picture)
+    private static W.Paragraph PictureParagraph(Context context, Picture picture, long? fixedWidth = null)
     {
-        ImagePart image = context.Main.AddImagePart(ImagePartType.Png);
-        using (var data = new MemoryStream(picture.Png, false))
-        {
-            image.FeedData(data);
-        }
-        string relationship = context.Main.GetIdOfPart(image);
+        string relationship = AddImage(context, picture);
 
         // The size in the flow: the pixels of the crop at the resolution of its page, not wider than the text.
         int dpi = picture.PageIndex >= 0 && picture.PageIndex < context.Book.Pages.Count
@@ -302,26 +301,20 @@ public static class DocxExporter
         double scale = Math.Min(1.0, Math.Min((double)maxWidth / width, (double)maxHeight / height));
         width = Math.Max(1, (long)(width * scale));
         height = Math.Max(1, (long)(height * scale));
+        if (fixedWidth is long w)
+        {
+            height = Math.Max(1, height * w / width);
+            width = w;
+        }
 
         uint id = context.NextPictureId++;
-        string name = "Picture " + id.ToString(CultureInfo.InvariantCulture);
         var drawing = new W.Drawing(
             new DW.Inline(
                 new DW.Extent { Cx = width, Cy = height },
                 new DW.EffectExtent { LeftEdge = 0L, TopEdge = 0L, RightEdge = 0L, BottomEdge = 0L },
-                new DW.DocProperties { Id = id, Name = name, Description = picture.Caption ?? string.Empty },
+                new DW.DocProperties { Id = id, Name = PictureName(id), Description = picture.Caption ?? string.Empty },
                 new DW.NonVisualGraphicFrameDrawingProperties(new A.GraphicFrameLocks { NoChangeAspect = true }),
-                new A.Graphic(
-                    new A.GraphicData(
-                        new PIC.Picture(
-                            new PIC.NonVisualPictureProperties(
-                                new PIC.NonVisualDrawingProperties { Id = 0U, Name = name + ".png" },
-                                new PIC.NonVisualPictureDrawingProperties()),
-                            new PIC.BlipFill(new A.Blip { Embed = relationship }, new A.Stretch(new A.FillRectangle())),
-                            new PIC.ShapeProperties(
-                                new A.Transform2D(new A.Offset { X = 0L, Y = 0L }, new A.Extents { Cx = width, Cy = height }),
-                                new A.PresetGeometry(new A.AdjustValueList()) { Preset = A.ShapeTypeValues.Rectangle })))
-                    { Uri = "http://schemas.openxmlformats.org/drawingml/2006/picture" }))
+                Graphic(id, relationship, width, height))
             {
                 DistanceFromTop = 0U, DistanceFromBottom = 0U, DistanceFromLeft = 0U, DistanceFromRight = 0U,
             });
@@ -329,6 +322,65 @@ public static class DocxExporter
             new W.ParagraphProperties(new W.KeepNext(), new W.Justification { Val = W.JustificationValues.Center }),
             new W.Run(drawing));
     }
+
+    // A picture that the text flows around: a floating table of one cell, at the left or the right of the text, as wide as the
+    // share of the column that the picture has on the page, with the picture and its caption. Word wraps the text that follows
+    // around a floating table, and the caption stays with the picture.
+    private static W.Table FloatingTable(Context context, Picture picture)
+    {
+        long textTwips = PageWidth - 2L * Margin;
+        long twips = Math.Max(720, (long)(textTwips * Math.Clamp(picture.ColumnShare, 0.1, 1)));
+        string width = twips.ToString(CultureInfo.InvariantCulture);
+        var cell = new W.TableCell(
+            new W.TableCellProperties(new W.TableCellWidth { Width = width, Type = W.TableWidthUnitValues.Dxa }),
+            PictureParagraph(context, picture, twips * EmuPerTwip));
+        if (!string.IsNullOrWhiteSpace(picture.Caption))
+        {
+            cell.AppendChild(CaptionParagraph(picture.Caption!));
+        }
+        bool left = picture.Wrap == Wrap.Left;
+        return new W.Table(
+            new W.TableProperties(
+                new W.TablePositionProperties
+                {
+                    LeftFromText = (short)(left ? 0 : 180), RightFromText = (short)(left ? 180 : 0), BottomFromText = 120,
+                    VerticalAnchor = W.VerticalAnchorValues.Text, HorizontalAnchor = W.HorizontalAnchorValues.Margin,
+                    TablePositionXAlignment = left ? W.HorizontalAlignmentValues.Left : W.HorizontalAlignmentValues.Right,
+                    TablePositionY = 1,
+                },
+                new W.TableOverlap { Val = W.TableOverlapValues.Never },
+                new W.TableWidth { Width = width, Type = W.TableWidthUnitValues.Dxa },
+                new W.TableLayout { Type = W.TableLayoutValues.Fixed },
+                new W.TableCellMarginDefault(
+                    new W.TableCellLeftMargin { Width = 0, Type = W.TableWidthValues.Dxa },
+                    new W.TableCellRightMargin { Width = 0, Type = W.TableWidthValues.Dxa })),
+            new W.TableGrid(new W.GridColumn { Width = width }),
+            new W.TableRow(cell));
+    }
+
+    private static string AddImage(Context context, Picture picture)
+    {
+        ImagePart image = context.Main.AddImagePart(ImagePartType.Png);
+        using (var data = new MemoryStream(picture.Png, false))
+        {
+            image.FeedData(data);
+        }
+        return context.Main.GetIdOfPart(image);
+    }
+
+    private static string PictureName(uint id) => "Picture " + id.ToString(CultureInfo.InvariantCulture);
+
+    private static A.Graphic Graphic(uint id, string relationship, long width, long height) =>
+        new(new A.GraphicData(
+            new PIC.Picture(
+                new PIC.NonVisualPictureProperties(
+                    new PIC.NonVisualDrawingProperties { Id = 0U, Name = PictureName(id) + ".png" },
+                    new PIC.NonVisualPictureDrawingProperties()),
+                new PIC.BlipFill(new A.Blip { Embed = relationship }, new A.Stretch(new A.FillRectangle())),
+                new PIC.ShapeProperties(
+                    new A.Transform2D(new A.Offset { X = 0L, Y = 0L }, new A.Extents { Cx = width, Cy = height }),
+                    new A.PresetGeometry(new A.AdjustValueList()) { Preset = A.ShapeTypeValues.Rectangle })))
+        { Uri = "http://schemas.openxmlformats.org/drawingml/2006/picture" });
 
     private static W.Table TableElement(Table source)
     {

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Threading;
@@ -965,7 +966,20 @@ public partial class MainView : UserControl, IDialogHost
                 // The searchable PDF of a page is about a megabyte, so it is asked for only when the PDF export needs it.
                 // The enhanced mode: pages above 300 ppi are read at 300, on a clean background.
                 var options = OcrOptions.Enhanced with { Outputs = withPdf ? OcrOutputs.Text | OcrOutputs.Pdf : OcrOutputs.Text };
-                using var pool = new OcrEnginePool(model, options, settings_.Threads);
+                int pageThreads = settings_.Threads;
+                if (OperatingSystem.IsBrowser() && pageThreads == 0)
+                {
+                    // In the browser a page takes about ten times as long as on the desktop. One page per core would show the
+                    // first results only after a long wait; a quarter of the cores take pages, and the lines of each page are
+                    // recognized on the other cores (lstm_parallel_lines), so the first pages come several times sooner.
+                    pageThreads = Math.Max(1, Environment.ProcessorCount / 4);
+                    var variables = new Dictionary<string, string>(options.Variables)
+                    {
+                        ["lstm_parallel_lines"] = Math.Max(1, Environment.ProcessorCount / pageThreads).ToString(CultureInfo.InvariantCulture),
+                    };
+                    options = options with { Variables = variables };
+                }
+                using var pool = new OcrEnginePool(model, options, pageThreads);
                 threads = pool.MaxDegreeOfParallelism;
 
                 // 3. The pages, many at the same time.

@@ -1,8 +1,8 @@
 // The photographs and engravings of a page (halftones), found by the page segmentation of Leptonica. The layout analysis of
 // the engine often cuts a photograph into pieces, lets a column of text run over it, takes its dark patches for text, or
 // misses it. Leptonica finds the halftone regions of a page well: each one becomes one picture, the pieces of pictures of
-// the engine in it are dropped, and the "text" that the engine read in it (letters made of the dots of the photograph) is
-// removed. The lines of the text beside the picture stay.
+// the engine in it are dropped, and the "text" that the engine read on it (letters made of the dots of the photograph) is
+// removed. The words of the text beside the picture stay, also in the corners of its box.
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -23,8 +23,8 @@ internal static class Halftones
         {
             return page;
         }
-        List<OcrRect> regions = Regions(image, (double)page.Width / image.Width, (double)page.Height / image.Height);
-        if (regions.Count == 0)
+        var halftones = new HalftoneMask(image, (double)page.Width / image.Width, (double)page.Height / image.Height);
+        if (halftones.Regions.Count == 0)
         {
             return page;
         }
@@ -34,22 +34,36 @@ internal static class Halftones
             if (!IsText(block.Type))
             {
                 // A piece of a picture of the engine in a halftone region is replaced by the region.
-                if (!regions.Any(r => MostlyInside(block.Bounds, r)))
+                if (!halftones.Regions.Any(r => MostlyInside(block.Bounds, r)))
                 {
                     blocks.Add(block);
                 }
                 continue;
             }
-            // The lines of the text that lie in a picture are removed.
+            // The words that lie on the halftone (not just in its box: a picture with a round top leaves the corners of its
+            // box to the text) are removed, and the lines left without words.
             var paragraphs = new List<OcrParagraph>();
             foreach (OcrParagraph paragraph in block.Paragraphs)
             {
-                var lines = paragraph.Lines.Where(l => !regions.Any(r => MostlyInside(l.Bounds, r))).ToList();
+                var lines = new List<OcrLine>();
+                foreach (OcrLine line in paragraph.Lines)
+                {
+                    var words = line.Words.Where(w => !halftones.Covers(w.Bounds)).ToList();
+                    if (words.Count == line.Words.Count)
+                    {
+                        lines.Add(line);
+                    }
+                    else if (words.Count > 0)
+                    {
+                        lines.Add(line with
+                        {
+                            Text = string.Join(" ", words.Select(w => w.Text)), Bounds = Union(words.Select(w => w.Bounds)), Words = words,
+                        });
+                    }
+                }
                 if (lines.Count > 0)
                 {
-                    paragraphs.Add(lines.Count == paragraph.Lines.Count
-                                       ? paragraph
-                                       : paragraph with { Bounds = Union(lines.Select(l => l.Bounds)), Lines = lines });
+                    paragraphs.Add(paragraph with { Bounds = Union(lines.Select(l => l.Bounds)), Lines = lines });
                 }
             }
             if (paragraphs.Count > 0)
@@ -57,38 +71,71 @@ internal static class Halftones
                 blocks.Add(block with { Bounds = Union(paragraphs.Select(p => p.Bounds)), Paragraphs = paragraphs });
             }
         }
-        foreach (OcrRect r in regions)
+        foreach (OcrRect r in halftones.Regions)
         {
-            blocks.Add(new OcrBlock(PolyBlockType.PT_FLOWING_IMAGE, r, null, default, default, default, 0, Array.Empty<OcrParagraph>()));
+            InsertInReadingOrder(blocks, new OcrBlock(PolyBlockType.PT_FLOWING_IMAGE, r, null, default, default, default, 0, Array.Empty<OcrParagraph>()));
         }
         return page with { Blocks = blocks };
     }
 
-    // The halftone regions of the page image, in the pixels of the page that the engine saw.
-    private static List<OcrRect> Regions(Pix image, double sx, double sy)
+    // The halftone mask of a page image and its regions; the boxes are in the pixels of the page that the engine saw.
+    private sealed class HalftoneMask
     {
-        var result = new List<OcrRect>();
-        Pix binary = image.Depth == 1 ? image : image.ConvertTo1(128);
-        // The segmentation of Leptonica works at 150 to 200 ppi: a page of a scan is halved.
-        int factor = binary.Width >= 1200 ? 2 : 1;
-        Pix small = factor == 2 ? binary.ReduceRankBinaryCascade(1, 0, 0, 0) : binary;
-        Pix mask = small.GenerateHalftoneMask(out bool found, null);
-        if (!found)
+        private readonly Pix? mask_;
+        private readonly double toMaskX_;
+        private readonly double toMaskY_;
+
+        public HalftoneMask(Pix image, double sx, double sy)
         {
-            return result;
-        }
-        Boxa boxes = mask.ConnCompBB(8);
-        for (int i = 0; i < boxes.Count; i++)
-        {
-            Box b = boxes.GetBox(i, L.L_CLONE);
-            var r = new OcrRect((int)(b.X * factor * sx), (int)(b.Y * factor * sy), (int)(b.Width * factor * sx),
-                                (int)(b.Height * factor * sy));
-            if (r.Width >= MinSide && r.Height >= MinSide)
+            Pix binary = image.Depth == 1 ? image : image.ConvertTo1(128);
+            // The segmentation of Leptonica works at 150 to 200 ppi: a page of a scan is halved.
+            int factor = binary.Width >= 1200 ? 2 : 1;
+            Pix small = factor == 2 ? binary.ReduceRankBinaryCascade(1, 0, 0, 0) : binary;
+            Pix mask = small.GenerateHalftoneMask(out bool found, null);
+            if (!found)
             {
-                result.Add(r);
+                return;
+            }
+            mask_ = mask;
+            toMaskX_ = 1.0 / (factor * sx);
+            toMaskY_ = 1.0 / (factor * sy);
+            Boxa boxes = mask.ConnCompBB(8);
+            for (int i = 0; i < boxes.Count; i++)
+            {
+                Box b = boxes.GetBox(i, L.L_CLONE);
+                var r = new OcrRect((int)(b.X / toMaskX_), (int)(b.Y / toMaskY_), (int)(b.Width / toMaskX_), (int)(b.Height / toMaskY_));
+                if (r.Width >= MinSide && r.Height >= MinSide)
+                {
+                    Regions.Add(r);
+                }
             }
         }
-        return result;
+
+        public List<OcrRect> Regions { get; } = new();
+
+        // Half or more of the box (in the pixels of the page) lies on the halftone.
+        public bool Covers(OcrRect box)
+        {
+            if (mask_ == null || !Regions.Any(r => box.Left < r.Right && r.Left < box.Right && box.Top < r.Bottom && r.Top < box.Bottom))
+            {
+                return false;
+            }
+            int x = (int)(box.Left * toMaskX_);
+            int y = (int)(box.Top * toMaskY_);
+            int w = Math.Max(1, (int)(box.Width * toMaskX_));
+            int h = Math.Max(1, (int)(box.Height * toMaskY_));
+            Pix? clip = mask_.ClipRectangle(Box.Create(x, y, w, h), out _);
+            return clip != null && 2 * clip.CountPixels(null) >= clip.Width * clip.Height;
+        }
+    }
+
+    // A picture goes into the reading order before the first block that starts below its top and stands under it (not in
+    // another column); at the end if there is none.
+    internal static void InsertInReadingOrder(List<OcrBlock> blocks, OcrBlock picture)
+    {
+        OcrRect p = picture.Bounds;
+        int at = blocks.FindIndex(b => b.Bounds.Top >= p.Top && b.Bounds.Left < p.Right && p.Left < b.Bounds.Right);
+        blocks.Insert(at < 0 ? blocks.Count : at, picture);
     }
 
     // Half or more of the area of the first rectangle is inside the second.

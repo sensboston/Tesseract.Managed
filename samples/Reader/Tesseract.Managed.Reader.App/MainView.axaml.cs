@@ -635,10 +635,14 @@ public partial class MainView : UserControl, IDialogHost
     // recognized, and the thumbnail has its shape), its text on the right, and the counts over the text.
     private void ShowView(OcrPage page, Document.Page view, bool keepScroll)
     {
+        // A paragraph that runs into a picture is outlined along its lines; the others keep their rectangle.
+        var pictures = view.Blocks.OfType<Document.Picture>().Select(p => p.Bounds).ToList();
+        bool TouchesPicture(Document.Rect r) => pictures.Any(p => r.Left < p.Left + p.Width && p.Left < r.Left + r.Width &&
+                                                                  r.Top < p.Top + p.Height && p.Top < r.Top + r.Height);
         var blocks = view.Blocks.Select(b => new OcrBlock(
             b switch { Document.Picture => Tesseract.CCStruct.PolyBlockType.PT_FLOWING_IMAGE, Document.Table => Tesseract.CCStruct.PolyBlockType.PT_TABLE, _ => Tesseract.CCStruct.PolyBlockType.PT_FLOWING_TEXT },
             new OcrRect(b.Bounds.Left, b.Bounds.Top, b.Bounds.Width, b.Bounds.Height),
-            b is Document.Paragraph { Lines.Count: > 0 } p
+            b is Document.Paragraph { Lines.Count: > 0 } p && TouchesPicture(p.Bounds)
                 ? BlockOverlay.Outline(p.Lines!.Select(l => new OcrRect(l.Left, l.Top, l.Width, l.Height)).ToList())
                 : null,
             default, default, default, 0, Array.Empty<OcrParagraph>())).ToList();

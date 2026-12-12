@@ -87,7 +87,7 @@ internal static class HiddenPictures
         var blocks = page.Blocks.ToList();
         foreach (OcrRect r in found)
         {
-            blocks.Add(new OcrBlock(PolyBlockType.PT_FLOWING_IMAGE, r, null, default, default, default, 0, Array.Empty<OcrParagraph>()));
+            Halftones.InsertInReadingOrder(blocks, new OcrBlock(PolyBlockType.PT_FLOWING_IMAGE, r, null, default, default, default, 0, Array.Empty<OcrParagraph>()));
         }
         return page with { Blocks = blocks };
     }

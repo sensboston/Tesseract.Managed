@@ -106,9 +106,10 @@ internal static class PageAnalyzer
             }
             return image;
         };
-        // The layout of the engine is mended first: the photographs (Halftones), the drawings that it did not find
-        // (HiddenPictures), the captions that it joined with the text beside them (BesidePictures).
-        OcrPage ocr = BesidePictures.Split(HiddenPictures.Find(Halftones.Find(page.Ocr, getImage), getImage));
+        // The layout of the engine is mended first: the lines that it cut in two (SplitLines), the photographs (Halftones),
+        // the drawings that it did not find (HiddenPictures), the captions that it joined with the text beside them
+        // (BesidePictures).
+        OcrPage ocr = BesidePictures.Split(HiddenPictures.Find(Halftones.Find(SplitLines.Join(page.Ocr), getImage), getImage));
         int dpi = DpiOf(ocr);
         double reference = referenceInches * dpi;
         if (reference <= 0)
@@ -134,8 +135,14 @@ internal static class PageAnalyzer
             }
             else if (block.Type == PolyBlockType.PT_TABLE)
             {
+                // A "table" whose words make no grid but read well is text that the engine took for a table (two columns
+                // side by side, lines beside a picture); otherwise it stays a picture of the table.
                 Item? item = TableItem(index, block, options, ocr, getImage);
-                if (item != null)
+                if (item?.Block is Picture && ReadsAsText(block))
+                {
+                    items.AddRange(block.Paragraphs.Select(p => TextItem(index, PolyBlockType.PT_FLOWING_TEXT, p)).OfType<Item>());
+                }
+                else if (item != null)
                 {
                     items.Add(item);
                 }
@@ -147,6 +154,41 @@ internal static class PageAnalyzer
                 {
                     items.Add(item);
                 }
+            }
+        }
+
+        // Each picture goes into the reading order before the first paragraph that starts below its top and stands under it:
+        // the engine (and the pictures found by the steps above) often put a picture in the middle of a page at the end.
+        foreach (Item picture in items.Where(t => t.Block is Picture).ToList())
+        {
+            items.Remove(picture);
+            Rect p = picture.Block.Bounds;
+            int at = items.FindIndex(t => t.Source != null && t.Source.Bounds.Top >= p.Top &&
+                                          t.Source.Bounds.Left < p.Left + p.Width && p.Left < t.Source.Bounds.Right);
+            items.Insert(at < 0 ? items.Count : at, picture);
+        }
+
+        // Bands: the wide items (a picture across the page, a key under it, a heading over both columns) cut the page into
+        // bands from top to bottom; in a band the columns are read as the engine read them. A page of one column keeps its
+        // order. The engine reads a wide item that stands between parts of the columns after the first column.
+        var body = items.Where(t => t.Source != null && t.LineCount >= 3).Select(t => t.Block.Bounds).ToList();
+        if (body.Count > 0)
+        {
+            int bodyWidth = body.Max(r => r.Left + r.Width) - body.Min(r => r.Left);
+            bool Wide(Item t) => !t.Consumed && t.Block.Bounds.Width >= 0.6 * bodyWidth;
+            var wide = items.Where(Wide).OrderBy(t => t.Block.Bounds.Top).ToList();
+            if (wide.Count > 0 && items.Any(t => !Wide(t) && !t.Consumed && t.LineCount >= 3))
+            {
+                var ordered = new List<Item>();
+                var rest = items.Where(t => !Wide(t)).ToList();
+                foreach (Item w in wide)
+                {
+                    ordered.AddRange(rest.Where(t => t.Block.Bounds.Top < w.Block.Bounds.Top));
+                    rest.RemoveAll(t => t.Block.Bounds.Top < w.Block.Bounds.Top);
+                    ordered.Add(w);
+                }
+                ordered.AddRange(rest);
+                items = ordered;
             }
         }
 
@@ -176,6 +218,18 @@ internal static class PageAnalyzer
                 }
                 TakeCaption(items, i, reference);
             }
+        }
+
+        // The lines over everything else (a running header, a page number) come first, left to right, whatever the order of
+        // the engine: it may read a header after the first column.
+        double headerLimit = items.Where(t => !t.Consumed && (t.LineCount >= 2 || t.Source == null))
+                                  .Select(t => (double)t.Block.Bounds.Top).DefaultIfEmpty(double.MaxValue).Min();
+        var header = items.Where(t => !t.Consumed && t.Source != null && t.LineCount == 1 &&
+                                      t.Block.Bounds.Top + t.Block.Bounds.Height <= headerLimit + 2)
+                          .OrderBy(t => t.Block.Bounds.Left).ToList();
+        if (header.Count > 0)
+        {
+            items = header.Concat(items.Where(t => !header.Contains(t))).ToList();
         }
 
         // Pass 2: the paragraphs with their styles.
@@ -376,6 +430,33 @@ internal static class PageAnalyzer
     private static void TakeCaption(List<Item> items, int pictureIndex, double reference)
     {
         var picture = (Picture)items[pictureIndex].Block;
+        // A caption under the picture, which may be in pieces on one row ("From a Photo. by]  MR. W. G. GRACE AT 22.
+        // [Midwinter & Co."): the short lines right under it and within its width that look like a caption, left to right.
+        Rect pb = picture.Bounds;
+        bool Below(Item t)
+        {
+            Rect c = ToRect(t.Source!.Bounds);
+            double mid = c.Left + c.Width / 2.0;
+            return t.LineCount <= (t.Type == PolyBlockType.PT_CAPTION_TEXT ? 8 : 2) &&
+                   c.Top >= pb.Top + pb.Height - reference && c.Top <= pb.Top + pb.Height + 2.5 * reference &&
+                   mid >= pb.Left - reference && mid <= pb.Left + pb.Width + reference && c.Width <= pb.Width + 2 * reference;
+        }
+        var near = items.Where(t => t.Source != null && !t.Consumed && Below(t)).ToList();
+        var under = near.Where(LooksLikeCaption).ToList();
+        // The other pieces of the caption row ("Photo. by]") go with it.
+        under.AddRange(near.Where(t => !under.Contains(t) && under.Any(u =>
+            Math.Min(u.Source!.Bounds.Bottom, t.Source!.Bounds.Bottom) - Math.Max(u.Source.Bounds.Top, t.Source.Bounds.Top) >
+            0.5 * Math.Min(u.Source.Bounds.Height, t.Source.Bounds.Height))));
+        under = under.OrderBy(t => t.Source!.Bounds.Top / Math.Max(1, (int)reference)).ThenBy(t => t.Source!.Bounds.Left).ToList();
+        if (under.Count > 0)
+        {
+            items[pictureIndex].Block = picture with
+            {
+                Caption = string.Join(" ", under.SelectMany(t => t.Lines).Select(l => l.Text.Trim())),
+            };
+            under.ForEach(t => t.Consumed = true);
+            return;
+        }
         foreach (int candidate in new[] { pictureIndex + 1, pictureIndex - 1 })
         {
             if (candidate < 0 || candidate >= items.Count)
@@ -407,6 +488,22 @@ internal static class PageAnalyzer
             item.Consumed = true;
             return;
         }
+    }
+
+    // A caption block of the engine or of BesidePictures, a caption word, or a line in capitals.
+    private static bool LooksLikeCaption(Item item)
+    {
+        string text = string.Join(" ", item.Lines.Select(l => l.Text.Trim()));
+        int letters = text.Count(char.IsLetter);
+        return item.Type == PolyBlockType.PT_CAPTION_TEXT || HasCaptionWord(text) ||
+               (letters >= 4 && text.Count(char.IsUpper) >= 0.7 * letters);
+    }
+
+    // The words of a block read well: most of them are in the dictionary or have a good confidence.
+    private static bool ReadsAsText(OcrBlock block)
+    {
+        var words = block.Paragraphs.SelectMany(p => p.Lines).SelectMany(l => l.Words).Where(w => w.Text.Any(char.IsLetter)).ToList();
+        return words.Count >= 3 && words.Count(w => w.IsFromDictionary || w.Confidence >= 80) >= 0.6 * words.Count;
     }
 
     private static readonly string[] CaptionWords =

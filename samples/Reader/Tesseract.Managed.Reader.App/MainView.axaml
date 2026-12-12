@@ -6,23 +6,20 @@
         DragDrop.AllowDrop="True">
 
   <UserControl.Styles>
+    <!-- The controls of the view: a narrow column at the left of the page, so they never cover it. -->
     <Style Selector="Border.pagebar">
-      <Setter Property="HorizontalAlignment" Value="Center" />
-      <Setter Property="VerticalAlignment" Value="Bottom" />
-      <Setter Property="Margin" Value="0,0,0,14" />
+      <Setter Property="VerticalAlignment" Value="Top" />
+      <Setter Property="Margin" Value="0,0,8,0" />
       <Setter Property="Padding" Value="4" />
       <Setter Property="CornerRadius" Value="20" />
       <Setter Property="Background" Value="{DynamicResource SystemControlBackgroundAltHighBrush}" />
-      <Setter Property="BoxShadow" Value="0 2 12 0 #40000000" />
-      <Setter Property="Opacity" Value="0.45" />
-      <Setter Property="Transitions">
-        <Transitions>
-          <DoubleTransition Property="Opacity" Duration="0:0:0.15" />
-        </Transitions>
-      </Setter>
+      <Setter Property="BoxShadow" Value="0 1 6 0 #30000000" />
     </Style>
-    <Style Selector="Panel#ViewPanel:pointerover Border.pagebar">
-      <Setter Property="Opacity" Value="1" />
+    <Style Selector="Border.pagebar Border.separator">
+      <Setter Property="Width" Value="24" />
+      <Setter Property="Height" Value="1" />
+      <Setter Property="Margin" Value="0,4" />
+      <Setter Property="HorizontalAlignment" Value="Center" />
     </Style>
     <Style Selector="Border.pagebar Button.tool, Border.pagebar ToggleButton.tool">
       <Setter Property="CornerRadius" Value="16" />
@@ -37,8 +34,9 @@
       <Setter Property="Foreground" Value="{DynamicResource SystemControlForegroundBaseHighBrush}" />
     </Style>
     <Style Selector="StackPanel.legend">
-      <Setter Property="Orientation" Value="Horizontal" />
-      <Setter Property="Spacing" Value="8" />
+      <Setter Property="Orientation" Value="Vertical" />
+      <Setter Property="Spacing" Value="3" />
+      <Setter Property="Margin" Value="4,4,2,2" />
     </Style>
     <Style Selector="StackPanel.legend > StackPanel">
       <Setter Property="Orientation" Value="Horizontal" />
@@ -50,7 +48,7 @@
       <Setter Property="VerticalAlignment" Value="Center" />
     </Style>
     <Style Selector="StackPanel.legend TextBlock">
-      <Setter Property="FontSize" Value="12" />
+      <Setter Property="FontSize" Value="11" />
     </Style>
   </UserControl.Styles>
 
@@ -138,6 +136,24 @@
     <Grid x:Name="Body" ColumnDefinitions="*,Auto,380">
       <!-- The page -->
       <DockPanel Grid.Column="0" Margin="10">
+        <Border x:Name="PageBar" Classes="pagebar" DockPanel.Dock="Left">
+          <StackPanel Orientation="Vertical" Spacing="2">
+            <Button x:Name="ZoomInButton" Classes="tool" ToolTip.Tip="Zoom in (Ctrl+=)"><Image Source="{DynamicResource IconZoomIn}" /></Button>
+            <Button x:Name="FitButton" Classes="tool" Padding="2,5" ToolTip.Tip="The whole page (Ctrl+0). The wheel zooms, dragging moves the page, a double click shows it whole.">
+              <TextBlock x:Name="ZoomText" Text="Fit" MinWidth="36" TextAlignment="Center" FontSize="12" />
+            </Button>
+            <Button x:Name="ZoomOutButton" Classes="tool" ToolTip.Tip="Zoom out (Ctrl+-)"><Image Source="{DynamicResource IconZoomOut}" /></Button>
+            <Border Classes="separator" />
+            <ToggleButton x:Name="ShowBlocks" Classes="tool" IsChecked="True" ToolTip.Tip="Show the blocks that the layout analysis found (Ctrl+B)">
+              <Image Source="{DynamicResource IconBlocks}" />
+            </ToggleButton>
+            <StackPanel x:Name="Legend" Classes="legend">
+              <StackPanel><Ellipse Fill="#3070E0" /><TextBlock Text="text" /></StackPanel>
+              <StackPanel><Ellipse Fill="#20A040" /><TextBlock Text="picture" /></StackPanel>
+              <StackPanel><Ellipse Fill="#F08020" /><TextBlock Text="table" /></StackPanel>
+            </StackPanel>
+          </StackPanel>
+        </Border>
         <Border Background="#20808080" CornerRadius="4">
           <Panel x:Name="ViewPanel" Background="Transparent">
             <Grid x:Name="PageGrid">
@@ -146,27 +162,6 @@
             </Grid>
             <TextBlock x:Name="Hint" HorizontalAlignment="Center" VerticalAlignment="Center" TextAlignment="Center"
                        TextWrapping="Wrap" MaxWidth="520" Opacity="0.75" FontSize="15" IsHitTestVisible="False" />
-            <!-- The controls of the view float over the page: faint until the mouse comes to the page. -->
-            <Border x:Name="PageBar" Classes="pagebar">
-              <StackPanel Orientation="Horizontal" Spacing="2">
-                <Button x:Name="ZoomOutButton" Classes="tool" ToolTip.Tip="Zoom out (Ctrl+-)"><Image Source="{DynamicResource IconZoomOut}" /></Button>
-                <Button x:Name="FitButton" Classes="tool" ToolTip.Tip="The whole page (Ctrl+0). The wheel zooms, dragging moves the page, a double click shows it whole.">
-                  <TextBlock x:Name="ZoomText" Text="Fit" MinWidth="44" TextAlignment="Center" />
-                </Button>
-                <Button x:Name="ZoomInButton" Classes="tool" ToolTip.Tip="Zoom in (Ctrl+=)"><Image Source="{DynamicResource IconZoomIn}" /></Button>
-                <Border Classes="separator" />
-                <ToggleButton x:Name="ShowBlocks" Classes="tool" IsChecked="True" ToolTip.Tip="Show the blocks that the layout analysis found (Ctrl+B)">
-                  <StackPanel>
-                    <Image Source="{DynamicResource IconBlocks}" />
-                    <StackPanel x:Name="Legend" Classes="legend">
-                      <StackPanel><Ellipse Fill="#3070E0" /><TextBlock Text="text" /></StackPanel>
-                      <StackPanel><Ellipse Fill="#20A040" /><TextBlock Text="picture" /></StackPanel>
-                      <StackPanel><Ellipse Fill="#F08020" /><TextBlock Text="table" /></StackPanel>
-                    </StackPanel>
-                  </StackPanel>
-                </ToggleButton>
-              </StackPanel>
-            </Border>
           </Panel>
         </Border>
       </DockPanel>

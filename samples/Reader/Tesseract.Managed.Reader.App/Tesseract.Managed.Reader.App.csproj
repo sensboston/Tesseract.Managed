@@ -23,6 +23,7 @@
     <PackageReference Include="Leptonica.Managed" />
     <PackageReference Include="OfficeIMO.DjVu" />
     <PackageReference Include="PdfPig" />
+    <PackageReference Include="PdfPig.Filters.Jbig2.PdfboxJbig2" />
   </ItemGroup>
 
   <ItemGroup>

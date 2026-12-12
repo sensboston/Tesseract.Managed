@@ -9,7 +9,6 @@
     <OutputType>Exe</OutputType>
     <RootNamespace>Tesseract.Managed.Reader.Browser</RootNamespace>
     <IsPackable>false</IsPackable>
-    <WasmEnableThreads>true</WasmEnableThreads>
     <WasmEnableSIMD>true</WasmEnableSIMD>
     <InvariantGlobalization>true</InvariantGlobalization>
     <!-- JSImport generates unsafe code. -->
@@ -17,10 +16,13 @@
     <WarningsNotAsErrors>$(WarningsNotAsErrors);IL2104;IL2026;IL2072;IL2075;IL2087;IL3050;IL3053</WarningsNotAsErrors>
   </PropertyGroup>
 
-  <!-- Interpreted .NET is far too slow for OCR, and with threads it is not reliable: the published app is AOT compiled. -->
+  <!-- Interpreted .NET is far too slow for OCR, and with threads it is not reliable: the published app is AOT compiled and
+       multithreaded. -->
   <PropertyGroup Condition="'$(Configuration)' == 'Release'">
     <RunAOTCompilation>true</RunAOTCompilation>
+    <WasmEnableThreads>true</WasmEnableThreads>
   </PropertyGroup>
+  <!-- Debug: interpreted and single threaded, quick to build for work on the views (the OCR is slow then). -->
 
   <!-- ILGPU (a dependency of Leptonica.Managed, never used here: the GPU mode is CpuOnly) is big and slow to AOT compile;
        it stays interpreted. -->
@@ -35,6 +37,7 @@
   <ItemGroup>
     <PackageReference Include="Avalonia.Browser" />
   </ItemGroup>
+
 
   <ItemGroup>
     <ProjectReference Include="..\Tesseract.Managed.Reader.App\Tesseract.Managed.Reader.App.csproj" />

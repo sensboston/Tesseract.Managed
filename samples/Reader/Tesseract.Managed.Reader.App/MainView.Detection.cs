@@ -10,6 +10,7 @@ using Leptonica;
 using Tesseract.Managed.Reader.Document;
 using Tesseract.Managed.Reader.Import;
 using Tesseract.Managed.Reader.Settings;
+using Tesseract.Managed.Reader.Views;
 
 namespace Tesseract.Managed.Reader;
 
@@ -70,7 +71,7 @@ public partial class MainView
         // A thread of its own below the normal priority: the page view and the thumbnails come first.
         detection_ = Task.Factory.StartNew(() =>
         {
-            Thread.CurrentThread.Priority = ThreadPriority.BelowNormal;
+            BackgroundThreads.SetPriority(ThreadPriority.BelowNormal);
             return Detect(book, folder, candidates, cancel.Token);
         }, cancel.Token, TaskCreationOptions.LongRunning, TaskScheduler.Default);
         // A failure is seen by Recognize, which then detects again; nobody else waits for the task.
@@ -104,7 +105,7 @@ public partial class MainView
         IReadOnlyList<string> installed = ModelFolder.Languages(folder);
         Task.Factory.StartNew(() =>
         {
-            Thread.CurrentThread.Priority = ThreadPriority.BelowNormal;
+            BackgroundThreads.SetPriority(ThreadPriority.BelowNormal);
             try
             {
                 byte[] png;

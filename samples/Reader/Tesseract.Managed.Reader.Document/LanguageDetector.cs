@@ -165,7 +165,9 @@ public sealed class LanguageDetector
         {
             chosen.Add(other);
         }
-        else if (scores.Count > 1 && scores[1].NGramProbability >= 0.25 && scores[1].Score >= 0.85 * scores[0].Score)
+        // (Not in the browser: without the n-gram statistics there, see LanguageIdentifier, the rule has no ground.)
+        else if (!OperatingSystem.IsBrowser() && scores.Count > 1 && scores[1].NGramProbability >= 0.25 &&
+                 scores[1].Score >= 0.85 * scores[0].Score)
         {
             chosen.Add(scores[1].Language);
         }

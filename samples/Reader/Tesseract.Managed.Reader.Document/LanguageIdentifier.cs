@@ -70,6 +70,15 @@ public static class LanguageIdentifier
         {
             result.Add((known[0].Code, 1.0));
         }
+        else if (known.Count > 1 && OperatingSystem.IsBrowser())
+        {
+            // The browser build of .NET has no Brotli, in which Lingua keeps its statistics. There the candidates are equal
+            // here, and the dictionaries of their models decide (LanguageDetector).
+            foreach ((string code, Language _) in known)
+            {
+                result.Add((code, 1.0 / known.Count));
+            }
+        }
         else if (known.Count > 1)
         {
             // Two tessdata codes may map to one Lingua language (chi_sim and chi_tra): the first one gets the probability.

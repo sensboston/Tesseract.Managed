@@ -23,6 +23,9 @@ public partial class App : Application
     /// </summary>
     public static Func<bool, Action<string>, System.Threading.Tasks.Task>? FetchModels { get; set; }
 
+    /// <summary>Called on the UI thread once the view is the page (browser head).</summary>
+    public static Action? ViewStarted { get; set; }
+
     public override void Initialize() => AvaloniaXamlLoader.Load(this);
 
     public override void OnFrameworkInitializationCompleted()
@@ -35,6 +38,7 @@ public partial class App : Application
         {
             // The browser: the view is the whole page.
             single.MainView = new MainView(Options);
+            ViewStarted?.Invoke();
         }
         base.OnFrameworkInitializationCompleted();
     }

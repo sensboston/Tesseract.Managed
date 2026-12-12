@@ -9,6 +9,8 @@ globalThis.readerLoadingText = (text) => {
   }
 };
 
+globalThis.readerRemoveLoading = () => document.getElementById('loading')?.remove();
+
 if (!globalThis.crossOriginIsolated) {
   document.getElementById('loading-text').textContent =
     'This page needs a browser with SharedArrayBuffer (a current Chrome, Edge, Firefox or Safari).';

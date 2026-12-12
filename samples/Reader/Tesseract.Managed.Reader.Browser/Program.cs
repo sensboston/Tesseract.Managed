@@ -10,6 +10,7 @@ using System.Runtime.Versioning;
 using System.Threading.Tasks;
 using Avalonia;
 using Avalonia.Browser;
+using Avalonia.Threading;
 using Leptonica;
 using Tesseract.Managed.Reader.Settings;
 
@@ -36,6 +37,20 @@ internal static partial class Program
         await FetchAsync(site, "fast", Report);
         App.FetchModels = (best, report) => FetchAsync(site, best ? "best" : "fast", report);
 
+        // ?open=<address of a file on the site>: opens it at start (a sample book, and the automatic check of the page).
+        string? open = OpenParameter(site);
+        if (open != null)
+        {
+            string path = Path.Combine(Path.GetTempPath(), Path.GetFileName(new Uri(open).LocalPath));
+            using var http = new HttpClient();
+            await File.WriteAllBytesAsync(path, await http.GetByteArrayAsync(open));
+            App.Options = new StartupOptions { Paths = { path } };
+        }
+
+        // With .NET threads the dispatcher of Avalonia (12.1) runs on a web worker and, idle, does not wake up for the clicks
+        // and keys on its own: they wait until some other work comes. A timer on the UI thread keeps it awake.
+        App.ViewStarted = () => new DispatcherTimer(TimeSpan.FromMilliseconds(50), DispatcherPriority.Background, static (_, _) => { }).Start();
+        RemoveLoading();
         await AppBuilder.Configure<App>().WithInterFont().StartBrowserAppAsync("out");
     }
 
@@ -66,6 +81,18 @@ internal static partial class Program
         }
     }
 
+    private static string? OpenParameter(Uri site)
+    {
+        foreach (string part in site.Query.TrimStart('?').Split('&', StringSplitOptions.RemoveEmptyEntries))
+        {
+            if (part.StartsWith("open=", StringComparison.Ordinal))
+            {
+                return new Uri(site, Uri.UnescapeDataString(part.Substring(5))).ToString();
+            }
+        }
+        return null;
+    }
+
     // Progress before the views are on the page: the text of the loading message in index.html.
     private static void Report(string text) => SetLoadingText(text);
 
@@ -77,6 +104,9 @@ internal static partial class Program
 
     [JSImport("globalThis.readerPageUrl")]
     private static partial string PageUrl();
+
+    [JSImport("globalThis.readerRemoveLoading")]
+    private static partial void RemoveLoading();
 
     [JSImport("globalThis.readerLoadingText")]
     private static partial void SetLoadingText(string text);

@@ -9,9 +9,18 @@ namespace Tesseract.Managed.Reader.Views;
 /// <summary>The English names of the tessdata languages, for the lists the user picks from.</summary>
 public static class LanguageNames
 {
-    // Codes the culture data does not name well.
+    // The names of the common languages, and of the codes the culture data does not name well. The browser build has no
+    // culture data at all (InvariantGlobalization), so the common ones must be here.
     private static readonly Dictionary<string, string> Special = new(StringComparer.Ordinal)
     {
+        ["eng"] = "English", ["rus"] = "Russian", ["spa"] = "Spanish", ["deu"] = "German", ["fra"] = "French",
+        ["ita"] = "Italian", ["por"] = "Portuguese", ["nld"] = "Dutch", ["pol"] = "Polish", ["ukr"] = "Ukrainian",
+        ["bel"] = "Belarusian", ["bul"] = "Bulgarian", ["ces"] = "Czech", ["slk"] = "Slovak", ["srp"] = "Serbian",
+        ["hrv"] = "Croatian", ["slv"] = "Slovenian", ["ron"] = "Romanian", ["hun"] = "Hungarian", ["fin"] = "Finnish",
+        ["swe"] = "Swedish", ["nor"] = "Norwegian", ["dan"] = "Danish", ["isl"] = "Icelandic", ["est"] = "Estonian",
+        ["lav"] = "Latvian", ["lit"] = "Lithuanian", ["ell"] = "Greek", ["tur"] = "Turkish", ["heb"] = "Hebrew",
+        ["ara"] = "Arabic", ["fas"] = "Persian", ["hin"] = "Hindi", ["jpn"] = "Japanese", ["kor"] = "Korean",
+        ["vie"] = "Vietnamese", ["tha"] = "Thai", ["ind"] = "Indonesian", ["kaz"] = "Kazakh", ["lat"] = "Latin",
         ["chi_sim"] = "Chinese Simplified",
         ["chi_tra"] = "Chinese Traditional",
         ["chi_sim_vert"] = "Chinese Simplified, vertical",

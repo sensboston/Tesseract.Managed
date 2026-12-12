@@ -637,8 +637,11 @@ public partial class MainView : UserControl, IDialogHost
     {
         var blocks = view.Blocks.Select(b => new OcrBlock(
             b switch { Document.Picture => Tesseract.CCStruct.PolyBlockType.PT_FLOWING_IMAGE, Document.Table => Tesseract.CCStruct.PolyBlockType.PT_TABLE, _ => Tesseract.CCStruct.PolyBlockType.PT_FLOWING_TEXT },
-            new OcrRect(b.Bounds.Left, b.Bounds.Top, b.Bounds.Width, b.Bounds.Height), null, default, default, default, 0,
-            Array.Empty<OcrParagraph>())).ToList();
+            new OcrRect(b.Bounds.Left, b.Bounds.Top, b.Bounds.Width, b.Bounds.Height),
+            b is Document.Paragraph { Lines.Count: > 0 } p
+                ? BlockOverlay.Outline(p.Lines!.Select(l => new OcrRect(l.Left, l.Top, l.Width, l.Height)).ToList())
+                : null,
+            default, default, default, 0, Array.Empty<OcrParagraph>())).ToList();
         overlay_.SetBlocks(blocks, view.Width, view.Height);
         pageContent_.Show(view, keepScroll);
         int words = page.Blocks.SelectMany(b => b.Paragraphs).SelectMany(p => p.Lines).Sum(l => l.Words.Count);

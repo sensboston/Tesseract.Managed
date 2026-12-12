@@ -442,7 +442,12 @@ internal static class PageAnalyzer
         {
             alignment = alignment == Alignment.Justify ? Alignment.Left : alignment;
         }
-        return new Paragraph(index, ToRect(source.Bounds), new ParagraphStyle(heading, alignment, indent), spans);
+        // The boxes of the lines by their words (the specks of dirt that the engine makes words of left out).
+        var lines = item.Lines.Select(l => l.Words.Where(w => w.Text.Any(char.IsLetterOrDigit)).Select(w => ToRect(w.Bounds)).ToList())
+                              .Where(w => w.Count > 0)
+                              .Select(w => Rect.FromEdges(w.Min(r => r.Left), w.Min(r => r.Top), w.Max(r => r.Left + r.Width), w.Max(r => r.Top + r.Height)))
+                              .ToList();
+        return new Paragraph(index, ToRect(source.Bounds), new ParagraphStyle(heading, alignment, indent), spans, lines);
     }
 
     // The words of the lines as spans of equal formatting. A hyphen at the end of a line that cuts a word is removed when the

@@ -15,8 +15,9 @@ public sealed record Section(string? Title, IReadOnlyList<Block> Blocks);
 /// <summary>A block of a page.</summary>
 public abstract record Block(int PageIndex, Rect Bounds);
 
-/// <summary>A paragraph of text.</summary>
-public sealed record Paragraph(int PageIndex, Rect Bounds, ParagraphStyle Style, IReadOnlyList<Span> Spans) : Block(PageIndex, Bounds);
+/// <summary>A paragraph of text; <paramref name="Lines"/> are the boxes of its lines on the page (for the viewer), if known.</summary>
+public sealed record Paragraph(int PageIndex, Rect Bounds, ParagraphStyle Style, IReadOnlyList<Span> Spans,
+                               IReadOnlyList<Rect>? Lines = null) : Block(PageIndex, Bounds);
 
 /// <summary>
 /// A picture cropped from the page image, as PNG. <paramref name="Wrap"/> tells whether the text of the page flows around it
@@ -41,4 +42,8 @@ public enum Wrap { None, Left, Right }
 public enum Alignment { Left, Center, Right, Justify }
 
 /// <summary>A rectangle in pixels of the page image.</summary>
-public readonly record struct Rect(int Left, int Top, int Width, int Height);
+public readonly record struct Rect(int Left, int Top, int Width, int Height)
+{
+    /// <summary>The rectangle between the given edges.</summary>
+    public static Rect FromEdges(int left, int top, int right, int bottom) => new(left, top, right - left, bottom - top);
+}

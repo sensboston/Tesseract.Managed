@@ -582,14 +582,8 @@ public partial class MainView : UserControl, IDialogHost
         UpdateZoomText();
         if (book_ != null && book_.Results.TryGetValue(index, out OcrPage? page))
         {
-            // The blocks are drawn at once, over the thumbnail too while the page image is loaded (the boxes are in the pixels
-            // of the page that was recognized, and the thumbnail has its shape).
-            overlay_.SetBlocks(page.Blocks, imageWidth > 0 ? imageWidth : page.Width, imageHeight > 0 ? imageHeight : page.Height);
+            // The blocks and the text come from the book builder (ShowContent).
             ShowContent(index, page);
-            int words = page.Blocks.SelectMany(b => b.Paragraphs).SelectMany(p => p.Lines).Sum(l => l.Words.Count);
-            int pictures = page.Blocks.Count(b => BlockOverlay.KindOf(b.Type) == BlockOverlay.Kind.Picture);
-            int tables = page.Blocks.Count(b => BlockOverlay.KindOf(b.Type) == BlockOverlay.Kind.Table);
-            pageInfo_.Text = $"Page {index + 1}: {words} words, confidence {page.MeanConfidence:0}%, {pictures} pictures, {tables} tables";
         }
         else
         {
@@ -619,15 +613,12 @@ public partial class MainView : UserControl, IDialogHost
         }
         try
         {
-            pageContent_.Show(BookBuilder.BuildPage(index, new BuilderPage(page, () => null)));
-            if (!page.Blocks.Any(b => BlockOverlay.KindOf(b.Type) == BlockOverlay.Kind.Picture))
-            {
-                return;
-            }
+            ShowView(page, BookBuilder.BuildPage(index, new BuilderPage(page, () => null)), keepScroll: false);
+            // With the page image the builder also finds the photographs and the drawings that the engine missed.
             Document.Page view = await Task.Run(() => BookBuilder.BuildPage(index, new BuilderPage(page, () => book.Source.GetPage(index))));
             if (request == resultRequest_)
             {
-                pageContent_.Show(view, keepScroll: true);
+                ShowView(page, view, keepScroll: true);
             }
         }
         catch (Exception e) when (e is not OutOfMemoryException)
@@ -638,6 +629,21 @@ public partial class MainView : UserControl, IDialogHost
                 pageInfo_.Text += " (the page view failed: " + e.Message + ")";
             }
         }
+    }
+
+    // The blocks of the builder over the page (over the thumbnail too: the boxes are in the pixels of the page that was
+    // recognized, and the thumbnail has its shape), its text on the right, and the counts over the text.
+    private void ShowView(OcrPage page, Document.Page view, bool keepScroll)
+    {
+        var blocks = view.Blocks.Select(b => new OcrBlock(
+            b switch { Document.Picture => Tesseract.CCStruct.PolyBlockType.PT_FLOWING_IMAGE, Document.Table => Tesseract.CCStruct.PolyBlockType.PT_TABLE, _ => Tesseract.CCStruct.PolyBlockType.PT_FLOWING_TEXT },
+            new OcrRect(b.Bounds.Left, b.Bounds.Top, b.Bounds.Width, b.Bounds.Height), null, default, default, default, 0,
+            Array.Empty<OcrParagraph>())).ToList();
+        overlay_.SetBlocks(blocks, view.Width, view.Height);
+        pageContent_.Show(view, keepScroll);
+        int words = page.Blocks.SelectMany(b => b.Paragraphs).SelectMany(p => p.Lines).Sum(l => l.Words.Count);
+        pageInfo_.Text = $"Page {view.Index + 1}: {words} words, confidence {page.MeanConfidence:0}%, " +
+                         $"{view.Blocks.OfType<Document.Picture>().Count()} pictures, {view.Blocks.OfType<Document.Table>().Count()} tables";
     }
 
     private static void SaveScreenshot(TopLevel window, string path)

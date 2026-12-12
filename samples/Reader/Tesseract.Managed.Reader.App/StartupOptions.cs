@@ -27,6 +27,12 @@ public sealed class StartupOptions
 
     public string? Screenshot { get; private set; }
 
+    /// <summary>The tab of the phone layout for a screenshot: pages, page or text.</summary>
+    public string? Tab { get; private set; }
+
+    /// <summary>The size of the window for a screenshot, for example 400x820 for the layout of a phone; null for the usual one.</summary>
+    public (int Width, int Height)? Size { get; private set; }
+
     public bool Exit { get; private set; }
 
     /// <summary>
@@ -65,6 +71,16 @@ public sealed class StartupOptions
                     break;
                 case "--page" when i + 1 < args.Length:
                     options.Page = int.TryParse(args[++i], out int page) ? page : 1;
+                    break;
+                case "--tab" when i + 1 < args.Length:
+                    options.Tab = args[++i];
+                    break;
+                case "--size" when i + 1 < args.Length:
+                    string[] size = args[++i].Split('x');
+                    if (size.Length == 2 && int.TryParse(size[0], out int w) && int.TryParse(size[1], out int h))
+                    {
+                        options.Size = (w, h);
+                    }
                     break;
                 case "--screenshot" when i + 1 < args.Length:
                     options.Screenshot = args[++i];

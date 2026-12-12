@@ -24,6 +24,9 @@ public sealed class ZoomPan
     /// <summary>Raised when the scale or the offset changes.</summary>
     public event Action? Changed;
 
+    /// <summary>A horizontal swipe over the whole page (not zoomed in): -1 to the left (next page), +1 to the right.</summary>
+    public event Action<int>? Swiped;
+
     /// <summary>The scale over the whole page in the window: 1 is the whole page.</summary>
     public double Scale => scale_;
 
@@ -37,6 +40,16 @@ public sealed class ZoomPan
         surface.PointerWheelChanged += (_, e) => ZoomAt(e.GetPosition(surface), Math.Pow(1.2, e.Delta.Y));
         surface.PointerPressed += (_, e) =>
         {
+            if (e.Pointer.Type == PointerType.Touch)
+            {
+                touches_[e.Pointer.Id] = e.GetPosition(surface);
+                if (touches_.Count == 2)
+                {
+                    // A second finger: a pinch, not a drag.
+                    dragStart_ = null;
+                    return;
+                }
+            }
             if (!e.GetCurrentPoint(surface).Properties.IsLeftButtonPressed)
             {
                 return;
@@ -52,6 +65,11 @@ public sealed class ZoomPan
         };
         surface.PointerMoved += (_, e) =>
         {
+            if (touches_.Count == 2 && touches_.ContainsKey(e.Pointer.Id))
+            {
+                Pinch(e.Pointer.Id, e.GetPosition(surface));
+                return;
+            }
             if (dragStart_ is Point start)
             {
                 offset_ = dragOffset_ + (e.GetPosition(surface) - start);
@@ -60,10 +78,52 @@ public sealed class ZoomPan
         };
         surface.PointerReleased += (_, e) =>
         {
+            touches_.Remove(e.Pointer.Id);
+            if (dragStart_ is Point from && scale_ <= 1)
+            {
+                Vector moved = e.GetPosition(surface) - from;
+                if (Math.Abs(moved.X) > 60 && Math.Abs(moved.X) > 2 * Math.Abs(moved.Y))
+                {
+                    Reset();
+                    Swiped?.Invoke(moved.X < 0 ? -1 : +1);
+                }
+            }
             dragStart_ = null;
             e.Pointer.Capture(null);
         };
     }
+
+    // The fingers on the screen (phones): two of them zoom by the change of their distance, around their middle, and move the
+    // page with their middle.
+    private readonly System.Collections.Generic.Dictionary<int, Point> touches_ = new();
+
+    private void Pinch(int id, Point moved)
+    {
+        Point a = default, b = default;
+        int i = 0;
+        foreach (Point p in touches_.Values)
+        {
+            if (i++ == 0) { a = p; } else { b = p; }
+        }
+        Point oldMiddle = (a + b) / 2;
+        double oldDistance = Distance(a, b);
+        touches_[id] = moved;
+        i = 0;
+        foreach (Point p in touches_.Values)
+        {
+            if (i++ == 0) { a = p; } else { b = p; }
+        }
+        Point middle = (a + b) / 2;
+        double distance = Distance(a, b);
+        offset_ += middle - oldMiddle;
+        Apply();
+        if (oldDistance > 1 && distance > 1)
+        {
+            ZoomAt(middle, distance / oldDistance);
+        }
+    }
+
+    private static double Distance(Point a, Point b) => Math.Sqrt((a.X - b.X) * (a.X - b.X) + (a.Y - b.Y) * (a.Y - b.Y));
 
     /// <summary>The whole page in the window.</summary>
     public void Reset()

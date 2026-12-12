@@ -84,11 +84,14 @@ public partial class MainView : UserControl, IDialogHost
     private readonly Border dialogLayer_;
     private readonly TextBlock dialogTitle_;
     private readonly ContentControl dialogContent_;
+    private readonly ScrollViewer dialogScroll_;
+    private readonly StackPanel legend_;
 
     /// <summary>Shows a dialog over the view and waits until it is closed.</summary>
     public async Task<object?> ShowDialogAsync(Dialog dialog)
     {
         dialogTitle_.Text = dialog.Title;
+        FitDialog(dialog, dialogScroll_);
         dialogContent_.Content = dialog;
         dialogLayer_.IsVisible = true;
         try
@@ -153,23 +156,15 @@ public partial class MainView : UserControl, IDialogHost
         overlay_ = Get<BlockOverlay>("Overlay");
         showBlocks_ = Get<ToggleButton>("ShowBlocks");
         zoomText_ = Get<TextBlock>("ZoomText");
-        StackPanel legend = Get<StackPanel>("Legend");
+        legend_ = Get<StackPanel>("Legend");
         // A click on the bar itself, between its buttons, must not start dragging the page under it.
         Get<Border>("PageBar").PointerPressed += (_, e) => e.Handled = true;
         viewPanel_ = Get<Panel>("ViewPanel");
         pageGrid_ = Get<Grid>("PageGrid");
-        // The splitter between the page and its text: both keep a useful width, and the width of the text is kept between
-        // sessions.
-        Grid body = Get<Grid>("Body");
-        body.ColumnDefinitions[0].MinWidth = 300;
-        body.ColumnDefinitions[2].MinWidth = 220;
-        body.ColumnDefinitions[2].Width = new GridLength(Math.Max(220, settings_.TextPanelWidth));
-        Get<GridSplitter>("Splitter").DragCompleted += (_, _) =>
-        {
-            settings_.TextPanelWidth = Math.Round(body.ColumnDefinitions[2].ActualWidth);
-            settings_.Save();
-        };
+        // The splitter between the page and its text, and the layout for narrow screens: MainView.Layout.cs.
+        SetUpLayout();
         dialogLayer_ = Get<Border>("DialogLayer");
+        dialogScroll_ = Get<ScrollViewer>("DialogScroll");
         dialogTitle_ = Get<TextBlock>("DialogTitle");
         dialogContent_ = Get<ContentControl>("DialogContent");
 
@@ -208,7 +203,7 @@ public partial class MainView : UserControl, IDialogHost
         showBlocks_.IsCheckedChanged += (_, _) =>
         {
             overlay_.IsVisible = showBlocks_.IsChecked == true;
-            legend.IsVisible = showBlocks_.IsChecked == true;
+            legend_.IsVisible = showBlocks_.IsChecked == true && !compact_;
         };
         zoom_.Changed += UpdateZoomText;
         viewPanel_.SizeChanged += (_, _) => UpdateZoomText();
@@ -506,6 +501,7 @@ public partial class MainView : UserControl, IDialogHost
             return;
         }
         shownPage_ = index;
+        UpdatePageNumber();
         hint_.Text = "";
         zoom_.Reset();
         PageBitmap? page = images_.TryGet(index);
@@ -790,12 +786,12 @@ public partial class MainView : UserControl, IDialogHost
         }
     }
 
-    private static ComboBoxItem LanguageItem(string text, LanguageChoice choice)
+    private ComboBoxItem LanguageItem(string text, LanguageChoice choice)
     {
         // The content is a TextBlock: a plain string would treat "_" as an access key mark.
         // A long list of languages is cut at the end with an ellipsis, not at the start: the box shows the item as wide as
-        // the item wants unless its width is limited (210 fits the box of 250 with its arrow).
-        var item = new ComboBoxItem { Content = new TextBlock { Text = text, TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = 210 }, Tag = choice };
+        // the item wants unless its width is limited (210 fits the box of 250 with its arrow, 110 the box of 150 on a phone).
+        var item = new ComboBoxItem { Content = new TextBlock { Text = text, TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = compact_ ? 110 : 210 }, Tag = choice };
         ToolTip.SetTip(item, text);
         return item;
     }

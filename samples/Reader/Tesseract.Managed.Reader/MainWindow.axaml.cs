@@ -27,6 +27,12 @@ public partial class MainWindow : Window
             NativeMenu.SetMenu(this, view_.Menu);
         }
         PlaceWindow();
+        if (options.Size is (int width, int height))
+        {
+            MinWidth = 200;
+            Width = width;
+            Height = height;
+        }
     }
 
     protected override void OnClosed(EventArgs e)

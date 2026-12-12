@@ -42,6 +42,10 @@ rm -rf "$OUT.models"
 # Two sample pages to try the app with: https://<site>/?open=samples/phototest.tif
 mkdir -p "$OUT/samples"
 cp "$REPO_ROOT/samples/images/phototest.tif" "$REPO_ROOT/samples/images/p16_cyrillic_onecol.png" "$OUT/samples/"
+# More sample files that are not in the repository (books), from a folder: EXTRA_SAMPLES=dir
+if [[ -n "${EXTRA_SAMPLES:-}" ]]; then
+  cp "$EXTRA_SAMPLES"/* "$OUT/samples/"
+fi
 # A stamp in the addresses of the two scripts that have no hash in their names, so that a cache in front of the site (Cloudflare)
 # never mixes them with an older version.
 stamp="$(date +%Y%m%d%H%M%S)"

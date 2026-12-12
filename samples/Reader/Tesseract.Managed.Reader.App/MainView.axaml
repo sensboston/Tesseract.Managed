@@ -6,6 +6,10 @@
         DragDrop.AllowDrop="True">
 
   <UserControl.Styles>
+    <!-- Narrow screens: the buttons of the tool bar show their icons only. -->
+    <Style Selector=".compact TextBlock.label">
+      <Setter Property="IsVisible" Value="False" />
+    </Style>
     <!-- The controls of the view: a narrow column at the left of the page, so they never cover it. -->
     <Style Selector="Border.pagebar">
       <Setter Property="VerticalAlignment" Value="Top" />
@@ -63,29 +67,29 @@
             BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}">
         <StackPanel Orientation="Horizontal" Spacing="2">
           <Button x:Name="OpenButton" Classes="tool" ToolTip.Tip="Open a PDF, DjVu or image files (Ctrl+O)">
-            <StackPanel><Image Source="{DynamicResource IconOpen}" /><TextBlock Text="Open" /></StackPanel>
+            <StackPanel><Image Source="{DynamicResource IconOpen}" /><TextBlock Classes="label" Text="Open" /></StackPanel>
           </Button>
           <Button x:Name="OpenFolderButton" Classes="tool" ToolTip.Tip="Open a folder of page images (Ctrl+Shift+O)">
-            <StackPanel><Image Source="{DynamicResource IconFolder}" /><TextBlock Text="Folder" /></StackPanel>
+            <StackPanel><Image Source="{DynamicResource IconFolder}" /><TextBlock Classes="label" Text="Folder" /></StackPanel>
           </Button>
           <Border Classes="separator" />
           <Button x:Name="RecognizeButton" Classes="tool accent" ToolTip.Tip="Recognize all pages (F5)">
-            <StackPanel><Image Source="{DynamicResource IconRecognize}" /><TextBlock Text="Recognize" /></StackPanel>
+            <StackPanel><Image Source="{DynamicResource IconRecognize}" /><TextBlock Classes="label" Text="Recognize" /></StackPanel>
           </Button>
           <Button x:Name="CancelButton" Classes="tool" IsVisible="False" ToolTip.Tip="Stop the recognition (Esc)">
-            <StackPanel><Image Source="{DynamicResource IconStop}" /><TextBlock Text="Stop" /></StackPanel>
+            <StackPanel><Image Source="{DynamicResource IconStop}" /><TextBlock Classes="label" Text="Stop" /></StackPanel>
           </Button>
           <!-- The document language, as in a classic OCR program: Autoselect, the recent choices, More languages. -->
           <StackPanel x:Name="LanguagePanel" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center" Margin="8,0,4,0">
             <Image Source="{DynamicResource IconLanguages}" Width="20" Height="20" />
-            <TextBlock Text="Language:" VerticalAlignment="Center" />
+            <TextBlock Classes="label" Text="Language:" VerticalAlignment="Center" />
             <ComboBox x:Name="LanguageBox" Width="250" VerticalAlignment="Center" HorizontalContentAlignment="Left"
                       ToolTip.Tip="The languages of the text (Ctrl+L: all languages)" />
             <TextBlock x:Name="LanguageText" VerticalAlignment="Center" Opacity="0.7" />
           </StackPanel>
           <Border Classes="separator" />
           <Button x:Name="ExportButton" Classes="tool" ToolTip.Tip="Save the recognized book">
-            <StackPanel><Image Source="{DynamicResource IconExport}" /><TextBlock Text="Export" /></StackPanel>
+            <StackPanel><Image Source="{DynamicResource IconExport}" /><TextBlock Classes="label" Text="Export" /></StackPanel>
             <Button.Flyout>
               <MenuFlyout>
                 <MenuItem x:Name="ExportFb2" Header="FB2 (FictionBook)..." />
@@ -110,8 +114,25 @@
       </DockPanel>
     </Border>
 
+    <!-- Narrow screens (phones): the page number with back and forward, and the choice between the page and its text, which
+         do not fit side by side there. -->
+    <Border x:Name="CompactBar" DockPanel.Dock="Bottom" IsVisible="False" Padding="8,4" BorderThickness="0,1,0,0"
+            BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}">
+      <DockPanel>
+        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="2">
+          <ToggleButton x:Name="PageTab" Classes="tool" IsChecked="True" Content="Page" />
+          <ToggleButton x:Name="TextTab" Classes="tool" Content="Text" />
+        </StackPanel>
+        <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+          <Button x:Name="PrevPageButton" Classes="tool" Content="&#x2039;" FontSize="18" Padding="12,0" />
+          <TextBlock x:Name="PageNumber" VerticalAlignment="Center" MinWidth="70" TextAlignment="Center" />
+          <Button x:Name="NextPageButton" Classes="tool" Content="&#x203A;" FontSize="18" Padding="12,0" />
+        </StackPanel>
+      </DockPanel>
+    </Border>
+
     <!-- Thumbnails -->
-    <Border DockPanel.Dock="Left" Width="150" BorderThickness="0,0,1,0"
+    <Border x:Name="ThumbsPanel" DockPanel.Dock="Left" Width="150" BorderThickness="0,0,1,0"
             BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}">
       <ListBox x:Name="Thumbs">
         <ListBox.ItemTemplate>
@@ -135,7 +156,7 @@
     <!-- The page and its recognized text, with a splitter between them; neither can be dragged closed. -->
     <Grid x:Name="Body" ColumnDefinitions="*,Auto,380">
       <!-- The page -->
-      <DockPanel Grid.Column="0" Margin="10">
+      <DockPanel x:Name="PagePane" Grid.Column="0" Margin="10">
         <Border x:Name="PageBar" Classes="pagebar" DockPanel.Dock="Left">
           <StackPanel Orientation="Vertical" Spacing="2">
             <Button x:Name="ZoomInButton" Classes="tool" ToolTip.Tip="Zoom in (Ctrl+=)"><Image Source="{DynamicResource IconZoomIn}" /></Button>
@@ -170,7 +191,7 @@
                     ToolTip.Tip="Drag to change the width of the text" />
 
       <!-- Recognized text of the page -->
-      <Border Grid.Column="2" BorderThickness="1,0,0,0"
+      <Border x:Name="TextPane" Grid.Column="2" BorderThickness="1,0,0,0"
               BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}">
         <DockPanel Margin="10">
           <TextBlock x:Name="PageInfo" DockPanel.Dock="Top" Margin="0,0,0,6" TextWrapping="Wrap" Opacity="0.8" />
@@ -188,7 +209,9 @@
             HorizontalAlignment="Center" VerticalAlignment="Center" BoxShadow="0 6 24 0 #55000000">
       <StackPanel Spacing="12">
         <TextBlock x:Name="DialogTitle" FontSize="16" FontWeight="SemiBold" />
-        <ContentControl x:Name="DialogContent" />
+        <ScrollViewer x:Name="DialogScroll" HorizontalScrollBarVisibility="Disabled">
+          <ContentControl x:Name="DialogContent" />
+        </ScrollViewer>
       </StackPanel>
     </Border>
   </Border>

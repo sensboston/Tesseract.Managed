@@ -1083,7 +1083,7 @@ public partial class MainView : UserControl, IDialogHost
                 // must all be there, while the posted updates may still be in the queue of the UI thread.
                 if (outcome.Page != null)
                 {
-                    book.Results[outcome.Index] = outcome.Page;
+                    book.Results[outcome.Index] = PageResults.WithoutSymbols(outcome.Page);
                 }
                 pageTimes[outcome.Index] = outcome.Elapsed;
                 if (outcome.Page == null)
@@ -1292,7 +1292,10 @@ public partial class MainView : UserControl, IDialogHost
             }
         }
         progress_.Value = 100.0 * done / total;
-        status_.Text = $"Recognized {done} of {total} pages, {elapsed.TotalSeconds:0} s";
+        // The status bar of a phone is narrow: the long form would lose the number of pages under the ellipsis.
+        status_.Text = compact_
+            ? $"{done}/{total} pages, {elapsed.TotalSeconds:0} s"
+            : $"Recognized {done} of {total} pages, {elapsed.TotalSeconds:0} s";
     }
 
     // ---------------------------------------------------------------- export

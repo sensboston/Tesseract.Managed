@@ -124,7 +124,9 @@ internal sealed class RecognitionService(string models, int workers, int maxWait
             // The slots limit the pages in work; each pool may use them all.
             return new OcrEnginePool(Model(k.Languages, k.Best), options, workers);
         });
-        return pool.RecognizeAsync(new MemoryStream(image), null, CancellationToken.None).GetAwaiter().GetResult();
+        // The Reader uses no symbols; without them the answer is a few times shorter.
+        OcrPage page = pool.RecognizeAsync(new MemoryStream(image), null, CancellationToken.None).GetAwaiter().GetResult();
+        return PageResults.WithoutSymbols(page);
     }
 
     public LanguageDetectionResult Detect(IReadOnlyList<byte[]> images, string candidates, bool best)

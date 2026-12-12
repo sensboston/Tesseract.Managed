@@ -150,7 +150,8 @@ public sealed class PdfSource : IPageSource
     {
         IPdfImage mask = image.MaskImage!;
         Pix grey = Fit(PdfImageDecoder.Decode(mask, pageNumber), w, h).ConvertTo8(false);
-        bool flipped = mask.Decode.Count >= 2 && mask.Decode[0] > mask.Decode[1];
+        // The decoder applies the Decode array of a one bit mask itself (FromSamples).
+        bool flipped = mask.BitsPerComponent != 1 && mask.Decode.Count >= 2 && mask.Decode[0] > mask.Decode[1];
         bool stencil = mask.IsImageMask || !image.ImageDictionary.ContainsKey(NameToken.Smask);
         return stencil != flipped ? Pix.Invert(null, grey) : grey;
     }
@@ -204,17 +205,21 @@ public static class PdfImageDecoder
         {
             return Pix.ReadMem(image.RawMemory.Span);
         }
-        // Flate, CCITT, JBIG2 and so on: PdfPig converts them to PNG.
+        // A black and white image (JBIG2, CCITT, Flate) is made from its samples directly. Through PNG a scanned page would
+        // pass a colour copy thirty times its size, and in the browser such big temporary buffers make the memory grow.
+        bool blackAndWhite = image.BitsPerComponent == 1 &&
+                             (image.IsImageMask || image.ColorSpaceDetails?.Type == ColorSpace.DeviceGray);
+        if (blackAndWhite && decoded.Length >= (image.WidthInSamples + 7) / 8 * image.HeightInSamples)
+        {
+            return FromSamples(image, decoded.Span);
+        }
+        // Colour and the rest: PdfPig converts them to PNG.
         if (image.TryGetPng(out byte[]? png) && png != null)
         {
-            // The PNG is always in colour; a black and white page is made one bit again (a 16th of the memory).
-            Pix pix = Pix.ReadMem(png);
-            bool blackAndWhite = image.BitsPerComponent == 1 &&
-                                 (image.IsImageMask || image.ColorSpaceDetails?.Type == ColorSpace.DeviceGray);
-            return blackAndWhite && pix.Depth != 1 ? pix.ConvertTo1(128) : pix;
+            return Pix.ReadMem(png);
         }
-        // The rest: raw samples of a one bit or eight bit grey image.
-        if (decoded.Length > 0 && image.BitsPerComponent is 1 or 8)
+        // Raw samples of an eight bit grey image.
+        if (decoded.Length > 0 && image.BitsPerComponent == 8)
         {
             return FromSamples(image, decoded.Span);
         }

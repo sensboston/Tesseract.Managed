@@ -53,9 +53,16 @@ public sealed class RemoteOcrClient : IRemoteOcr
         }
     }
 
-    /// <summary>The page image as it goes to the server: greyscale JPEG, a few hundred kilobytes for a scanned page.</summary>
+    /// <summary>
+    /// The page image as it goes to the server: greyscale JPEG, a few hundred kilobytes for a scanned page. A black and white
+    /// page goes as it is, in PNG: smaller still, and without the grey copy.
+    /// </summary>
     public static byte[] Encode(Pix page)
     {
+        if (page.Depth == 1)
+        {
+            return Pix.WriteMemPng(page, 0);
+        }
         Pix grey = page.ConvertTo8(false);
         return Pix.WriteMemJpeg(grey, 85, 0);
     }
@@ -64,7 +71,8 @@ public sealed class RemoteOcrClient : IRemoteOcr
     {
         string query = $"api/ocr?lang={Uri.EscapeDataString(string.Join("+", languages))}&best={(best ? 1 : 0)}&pdf={(pdf ? 1 : 0)}";
         using var content = new ByteArrayContent(image);
-        content.Headers.ContentType = new MediaTypeHeaderValue("image/jpeg");
+        bool png = image.Length > 4 && image[0] == 0x89 && image[1] == 'P' && image[2] == 'N' && image[3] == 'G';
+        content.Headers.ContentType = new MediaTypeHeaderValue(png ? "image/png" : "image/jpeg");
         using HttpResponseMessage response = await http_.PostAsync(query, content, token);
         await ThrowIfFailedAsync(response, token);
         return await response.Content.ReadFromJsonAsync(RemoteJson.Default.OcrPage, token)

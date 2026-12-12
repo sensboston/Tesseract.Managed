@@ -24,6 +24,9 @@ public sealed class ZoomPan
     /// <summary>Raised when the scale or the offset changes.</summary>
     public event Action? Changed;
 
+    /// <summary>A horizontal swipe over the whole page (not zoomed in): -1 to the left (next page), +1 to the right.</summary>
+    public event Action<int>? Swiped;
+
     /// <summary>The scale over the whole page in the window: 1 is the whole page.</summary>
     public double Scale => scale_;
 
@@ -76,6 +79,15 @@ public sealed class ZoomPan
         surface.PointerReleased += (_, e) =>
         {
             touches_.Remove(e.Pointer.Id);
+            if (dragStart_ is Point from && scale_ <= 1)
+            {
+                Vector moved = e.GetPosition(surface) - from;
+                if (Math.Abs(moved.X) > 60 && Math.Abs(moved.X) > 2 * Math.Abs(moved.Y))
+                {
+                    Reset();
+                    Swiped?.Invoke(moved.X < 0 ? -1 : +1);
+                }
+            }
             dragStart_ = null;
             e.Pointer.Capture(null);
         };

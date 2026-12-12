@@ -6,9 +6,11 @@
         DragDrop.AllowDrop="True">
 
   <UserControl.Styles>
-    <!-- Narrow screens: the buttons of the tool bar show their icons only. -->
-    <Style Selector=".compact TextBlock.label">
-      <Setter Property="IsVisible" Value="False" />
+    <!-- The tabs of the phone layout. -->
+    <Style Selector="ToggleButton.tab">
+      <Setter Property="CornerRadius" Value="6" />
+      <Setter Property="Padding" Value="8,6" />
+      <Setter Property="Margin" Value="2,0" />
     </Style>
     <!-- The controls of the view: a narrow column at the left of the page, so they never cover it. -->
     <Style Selector="Border.pagebar">
@@ -60,10 +62,10 @@
   <DockPanel>
 
     <!-- The menu: on macOS it goes to the menu bar of the system, elsewhere NativeMenuBar shows it here. -->
-    <NativeMenuBar DockPanel.Dock="Top" />
+    <NativeMenuBar x:Name="MenuBar" DockPanel.Dock="Top" />
 
     <!-- Toolbar -->
-    <Border DockPanel.Dock="Top" Padding="8,5" BorderThickness="0,1,0,1"
+    <Border x:Name="Toolbar" DockPanel.Dock="Top" Padding="8,5" BorderThickness="0,1,0,1"
             BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}">
         <StackPanel Orientation="Horizontal" Spacing="2">
           <Button x:Name="OpenButton" Classes="tool" ToolTip.Tip="Open a PDF, DjVu or image files (Ctrl+O)">
@@ -105,6 +107,20 @@
         </StackPanel>
     </Border>
 
+    <!-- Phones: the menu, Open and the name of the book, then the tabs: all pages, one page, its text. -->
+    <StackPanel x:Name="CompactTop" DockPanel.Dock="Top" IsVisible="False">
+      <DockPanel Margin="6,4">
+        <Button x:Name="MenuButton" Classes="tool" DockPanel.Dock="Left" Content="&#x2630;" FontSize="18" Padding="10,4" />
+        <Button x:Name="CompactOpenButton" Classes="tool" DockPanel.Dock="Left"><Image Source="{DynamicResource IconOpen}" /></Button>
+        <TextBlock x:Name="BookName" VerticalAlignment="Center" Margin="8,0" TextTrimming="CharacterEllipsis" FontWeight="SemiBold" />
+      </DockPanel>
+      <UniformGrid Columns="3" Margin="6,0,6,4">
+        <ToggleButton x:Name="PagesTab" Classes="tab" Content="Pages" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" />
+        <ToggleButton x:Name="PageTab" Classes="tab" Content="Page" IsChecked="True" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" />
+        <ToggleButton x:Name="TextTab" Classes="tab" Content="Text" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" />
+      </UniformGrid>
+    </StackPanel>
+
     <!-- Status bar: progress, cancel -->
     <Border DockPanel.Dock="Bottom" Padding="12,6" BorderThickness="0,1,0,0"
             BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}">
@@ -114,20 +130,13 @@
       </DockPanel>
     </Border>
 
-    <!-- Narrow screens (phones): the page number with back and forward, and the choice between the page and its text, which
-         do not fit side by side there. -->
-    <Border x:Name="CompactBar" DockPanel.Dock="Bottom" IsVisible="False" Padding="8,4" BorderThickness="0,1,0,0"
+    <!-- Phones: one big button for what comes next (open, recognize, stop, export) and the number of the page. -->
+    <Border x:Name="ActionBar" DockPanel.Dock="Bottom" IsVisible="False" Padding="10,8" BorderThickness="0,1,0,0"
             BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}">
       <DockPanel>
-        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="2">
-          <ToggleButton x:Name="PageTab" Classes="tool" IsChecked="True" Content="Page" />
-          <ToggleButton x:Name="TextTab" Classes="tool" Content="Text" />
-        </StackPanel>
-        <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
-          <Button x:Name="PrevPageButton" Classes="tool" Content="&#x2039;" FontSize="18" Padding="12,0" />
-          <TextBlock x:Name="PageNumber" VerticalAlignment="Center" MinWidth="70" TextAlignment="Center" />
-          <Button x:Name="NextPageButton" Classes="tool" Content="&#x203A;" FontSize="18" Padding="12,0" />
-        </StackPanel>
+        <TextBlock x:Name="PageNumber" DockPanel.Dock="Left" VerticalAlignment="Center" MinWidth="64" Opacity="0.75" />
+        <Button x:Name="ActionButton" Classes="accent" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                Padding="12,10" FontSize="15" CornerRadius="8" />
       </DockPanel>
     </Border>
 

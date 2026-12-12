@@ -299,6 +299,11 @@ public partial class MainView : UserControl, IDialogHost
         if (options_.Screenshot != null)
         {
             await Task.Delay(1500);
+            if (options_.Tab != null)
+            {
+                ShowTab(options_.Tab switch { "pages" => Tab.Pages, "text" => Tab.Text, _ => Tab.Page });
+                await Task.Delay(1500);
+            }
             Dialog? shown = null;
             if (options_.Dialog != null)
             {
@@ -895,6 +900,7 @@ public partial class MainView : UserControl, IDialogHost
         exportButton_.IsEnabled = hasBook && !busy;
         cancelButton_.IsVisible = busy;
         UpdateMenu(hasBook, busy);
+        UpdateAction();
     }
 
     // ---------------------------------------------------------------- recognition

@@ -20,6 +20,9 @@ public partial class MainView
     // The items that need an open book, or that are off while the book is recognized.
     private readonly List<(NativeMenuItem Item, bool Book, bool Idle)> conditional_ = new();
     private NativeMenuItem? recognizeItem_;
+
+    // The action of each item, for the menu of the phone layout (the same items, shown by a button).
+    private readonly Dictionary<NativeMenuItem, Action> menuActions_ = new();
     private NativeMenuItem? cancelItem_;
     private NativeMenuItem? blocksItem_;
 
@@ -120,6 +123,7 @@ public partial class MainView
             }
         }
         item.Click += (_, _) => Run();
+        menuActions_[item] = Run;
         if (gesture != null && !OperatingSystem.IsMacOS())
         {
             KeyBindings.Add(new KeyBinding { Gesture = gesture, Command = new MenuCommand(Run) });

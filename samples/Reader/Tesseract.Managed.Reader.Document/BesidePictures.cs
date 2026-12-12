@@ -18,6 +18,88 @@ internal static class BesidePictures
     // The smallest gap between the two parts of a cut line, in line heights (the words of a line are nearer).
     private const double MinGap = 0.6;
 
+    // The labels of a drawing that the engine joined to a line of the text beside it ("притяжением этих К"): in a line that
+    // runs into a picture, the words in the picture after a wide gap belong to the picture and leave the text, unless they
+    // read as words. The words that go on with the usual spaces are text that runs into the box of the picture.
+    internal static OcrPage DropLabels(OcrPage page)
+    {
+        var pictures = page.Blocks.Where(b => IsImage(b.Type)).Select(b => b.Bounds).ToList();
+        if (pictures.Count == 0)
+        {
+            return page;
+        }
+        bool changed = false;
+        var blocks = page.Blocks.Select(block =>
+        {
+            if (!IsText(block.Type))
+            {
+                return block;
+            }
+            var paragraphs = block.Paragraphs.Select(paragraph =>
+            {
+                var lines = paragraph.Lines.Select(line =>
+                {
+                    foreach (OcrRect p in pictures)
+                    {
+                        OcrLine? kept = WithoutLabels(line, p);
+                        if (!ReferenceEquals(kept, line))
+                        {
+                            changed = true;
+                            return kept;
+                        }
+                    }
+                    return line;
+                }).OfType<OcrLine>().ToList();
+                return lines.Count == paragraph.Lines.Count && lines.SequenceEqual(paragraph.Lines)
+                    ? paragraph
+                    : paragraph with { Lines = lines, Bounds = lines.Count > 0 ? Union(lines.Select(l => l.Bounds)) : paragraph.Bounds };
+            }).Where(x => x.Lines.Count > 0).ToList();
+            return paragraphs.Count == 0 ? block with { Paragraphs = paragraphs }
+                                         : block with { Paragraphs = paragraphs, Bounds = Union(paragraphs.Select(x => x.Bounds)) };
+        }).Where(b => !IsText(b.Type) || b.Paragraphs.Count > 0).ToList();
+        return changed ? page with { Blocks = blocks } : page;
+    }
+
+    // The line without the words that are in the picture after a wide gap; the same line if there are none, null if no word
+    // is left.
+    private static OcrLine? WithoutLabels(OcrLine line, OcrRect p)
+    {
+        bool fromLeft = line.Bounds.Left < p.Left;
+        bool fromRight = line.Bounds.Right > p.Right;
+        if (!(fromLeft ^ fromRight) || line.Bounds.Bottom <= p.Top || line.Bounds.Top >= p.Bottom)
+        {
+            return line;
+        }
+        var words = fromLeft ? line.Words.OrderBy(w => w.Bounds.Left).ToList() : line.Words.OrderByDescending(w => w.Bounds.Right).ToList();
+        double gapLimit = MinGap * line.Bounds.Height;
+        var kept = new List<OcrWord>();
+        OcrWord? previous = null;
+        foreach (OcrWord w in words)
+        {
+            bool inside = w.Bounds.Left >= p.Left && w.Bounds.Right <= p.Right;
+            int gap = previous == null ? 0 : fromLeft ? w.Bounds.Left - previous.Bounds.Right : previous.Bounds.Left - w.Bounds.Right;
+            if (inside && gap > gapLimit)
+            {
+                break;
+            }
+            kept.Add(w);
+            previous = w;
+        }
+        // A tail with a real word in it (a word of the dictionary, three letters or more) is text with a wide space of a
+        // justified line, not a label.
+        if (kept.Count == words.Count ||
+            words.Skip(kept.Count).Any(w => w.IsFromDictionary && w.Text.Count(char.IsLetter) >= 3))
+        {
+            return line;
+        }
+        if (kept.Count == 0)
+        {
+            return null;
+        }
+        kept = kept.OrderBy(w => w.Bounds.Left).ToList();
+        return LineOf(line, kept);
+    }
+
     internal static OcrPage Split(OcrPage page)
     {
         var blocks = page.Blocks.ToList();

@@ -107,9 +107,10 @@ internal static class PageAnalyzer
             return image;
         };
         // The layout of the engine is mended first: the lines that it cut in two (SplitLines), the photographs (Halftones),
-        // the drawings that it did not find (HiddenPictures), the captions that it joined with the text beside them
-        // (BesidePictures).
-        OcrPage ocr = BesidePictures.Split(HiddenPictures.Find(Halftones.Find(SplitLines.Join(page.Ocr), getImage), getImage));
+        // the drawings that it did not find (HiddenPictures), the labels of drawings and the captions that it joined with
+        // the text beside them (BesidePictures).
+        OcrPage ocr = BesidePictures.Split(BesidePictures.DropLabels(
+            HiddenPictures.Find(Halftones.Find(SplitLines.Join(page.Ocr), getImage), getImage)));
         int dpi = DpiOf(ocr);
         double reference = referenceInches * dpi;
         if (reference <= 0)
@@ -348,6 +349,9 @@ internal static class PageAnalyzer
 
     private static Rect ToRect(OcrRect r) => new Rect(r.Left, r.Top, r.Width, r.Height);
 
+    private static bool Overlaps(OcrRect a, OcrRect b) =>
+        a.Left < b.Right && b.Left < a.Right && a.Top < b.Bottom && b.Top < a.Bottom;
+
     // Most (80%) of the area of the first rectangle is inside the second.
     private static bool Inside(Rect a, Rect b)
     {
@@ -416,6 +420,29 @@ internal static class PageAnalyzer
         if (clip == null)
         {
             return null;
+        }
+        // The words of the text that runs into the box of the picture (a picture with a round top leaves its corners to the
+        // text) are painted out with white: the lines that have a real word (two letters or more) outside the picture. The
+        // other lines in the picture are its labels and stay.
+        foreach (OcrLine line in ocr.Blocks.Where(b => IsTextType(b.Type)).SelectMany(b => b.Paragraphs).SelectMany(p => p.Lines)
+                                    .Where(l => Overlaps(l.Bounds, bounds) &&
+                                                l.Words.Any(w => w.Text.Count(char.IsLetter) >= 2 && !Overlaps(w.Bounds, bounds))))
+        {
+            foreach (OcrWord word in line.Words.Where(word => Overlaps(word.Bounds, bounds)))
+            {
+                int pad = Math.Max(1, (int)(word.Bounds.Height * 0.15 * scaleY));
+                Box box = Box.Create((int)Math.Round(word.Bounds.Left * scaleX) - x - pad, (int)Math.Round(word.Bounds.Top * scaleY) - y - pad,
+                                     (int)Math.Round(word.Bounds.Width * scaleX) + 2 * pad, (int)Math.Round(word.Bounds.Height * scaleY) + 2 * pad);
+                // White is all bits set, except in a 1 bpp image, where it is 0.
+                if (clip.Depth == 1)
+                {
+                    clip.ClearInRect(box);
+                }
+                else
+                {
+                    clip.SetInRect(box);
+                }
+            }
         }
         byte[] png = Pix.WriteMem(clip, L.IFF_PNG);
         return new Item

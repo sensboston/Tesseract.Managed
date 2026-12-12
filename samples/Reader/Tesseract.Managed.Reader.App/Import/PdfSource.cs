@@ -1,18 +1,32 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using Leptonica;
 using UglyToad.PdfPig;
 using UglyToad.PdfPig.Content;
+using UglyToad.PdfPig.Core;
+using UglyToad.PdfPig.Filters;
+using UglyToad.PdfPig.Filters.Jbig2.PdfboxJbig2;
+using UglyToad.PdfPig.Graphics.Colors;
+using UglyToad.PdfPig.Tokens;
 
 namespace Tesseract.Managed.Reader.Import;
 
 /// <summary>
-/// A scanned PDF: the page images are taken out of the file with PdfPig (a scanned book has one image per page). Nothing is
-/// rendered, so a page that has text and vector graphics but no image cannot be shown; the app says so.
+/// A scanned PDF: the page images are taken out of the file with PdfPig. Nothing is rendered, so a page that has text and
+/// vector graphics but no image cannot be shown; the app says so.
 /// </summary>
+/// <remarks>
+/// Most scanned books have one image per page. Books made by archive tools are often split in layers instead: a blurry
+/// colour background and the text as a sharp black and white mask over a colour image (the "mixed raster" way). Such a
+/// page is put together again from all its images, each scaled to its place on the page and painted through its mask.
+/// </remarks>
 public sealed class PdfSource : IPageSource
 {
+    // The page is put together at the resolution of its sharpest image, but not finer than this.
+    private const double MaxComposeDpi = 600;
+
     private readonly PdfDocument document_;
     private readonly object lock_ = new();
 
@@ -20,7 +34,7 @@ public sealed class PdfSource : IPageSource
     {
         try
         {
-            document_ = PdfDocument.Open(path);
+            document_ = PdfDocument.Open(path, new ParsingOptions { FilterProvider = Jbig2FilterProvider.Instance });
         }
         catch (Exception e) when (e is not OutOfMemoryException)
         {
@@ -41,33 +55,25 @@ public sealed class PdfSource : IPageSource
         lock (lock_)
         {
             Page page = document_.GetPage(index + 1);
-            IPdfImage? best = null;
-            foreach (IPdfImage image in page.GetImages())
-            {
-                if (best == null || (long)image.WidthInSamples * image.HeightInSamples >
-                                    (long)best.WidthInSamples * best.HeightInSamples)
-                {
-                    best = image;
-                }
-            }
-            if (best == null)
+            List<IPdfImage> images = page.GetImages().Where(i => !i.IsImageMask).ToList();
+            if (images.Count == 0)
             {
                 throw new ImportException($"Page {index + 1} of the PDF has no image (the page is text or vector graphics; " +
                                           "this sample does not render PDF pages).");
             }
-            Pix pix = PdfImageDecoder.Decode(best, index + 1);
-            // The resolution is not stored in a PDF image; it follows from the size the image has on the page.
-            double inches = best.BoundingBox.Width / 72.0;
-            if (inches > 0.5)
+            if (images.Count == 1 && images[0].MaskImage == null)
             {
-                int dpi = (int)Math.Round(best.WidthInSamples / inches);
-                if (dpi is >= 70 and <= 1200)
+                IPdfImage image = images[0];
+                Pix pix = PdfImageDecoder.Decode(image, index + 1);
+                // The resolution is not stored in a PDF image; it follows from the size the image has on the page.
+                double inches = image.BoundingBox.Width / 72.0;
+                if (inches > 0.5)
                 {
-                    pix.XRes = dpi;
-                    pix.YRes = dpi;
+                    SetDpi(pix, image.WidthInSamples / inches);
                 }
+                return pix;
             }
-            return pix;
+            return Compose(page, images, index + 1);
         }
     }
 
@@ -75,6 +81,113 @@ public sealed class PdfSource : IPageSource
     {
         document_.Dispose();
     }
+
+    // Paints the images on a white page in the order the PDF draws them. An image with a mask is painted only where the
+    // mask lets it through.
+    private static Pix Compose(Page page, List<IPdfImage> images, int pageNumber)
+    {
+        double dpi = 0;
+        foreach (IPdfImage image in images)
+        {
+            double inches = image.BoundingBox.Width / 72.0;
+            if (inches > 0)
+            {
+                int samples = Math.Max(image.WidthInSamples, image.MaskImage?.WidthInSamples ?? 0);
+                dpi = Math.Max(dpi, samples / inches);
+            }
+        }
+        dpi = Math.Clamp(dpi, 70, MaxComposeDpi);
+        double scale = dpi / 72;
+        PdfRectangle box = page.CropBox.Bounds;
+        Pix canvas = Pix.Create(Math.Max(1, (int)Math.Round(box.Width * scale)),
+                                Math.Max(1, (int)Math.Round(box.Height * scale)), 32);
+        canvas.SetAll();
+        SetDpi(canvas, dpi);
+
+        ImportException? failure = null;
+        bool painted = false;
+        foreach (IPdfImage image in images)
+        {
+            // PDF space has its origin at the bottom left; images are taken as upright rectangles.
+            PdfRectangle r = image.BoundingBox;
+            int x = (int)Math.Round((r.Left - box.Left) * scale);
+            int y = (int)Math.Round((box.Top - r.Top) * scale);
+            int w = (int)Math.Round(r.Width * scale);
+            int h = (int)Math.Round(r.Height * scale);
+            if (w < 1 || h < 1)
+            {
+                continue;
+            }
+            try
+            {
+                Pix pix = Fit(PdfImageDecoder.Decode(image, pageNumber), w, h).ConvertTo32();
+                if (image.MaskImage == null)
+                {
+                    canvas.Rasterop(x, y, w, h, L.PIX_SRC, pix, 0, 0);
+                }
+                else
+                {
+                    canvas = canvas.BlendWithGrayMask(pix, MaskOf(image, pageNumber, w, h), x, y);
+                }
+                painted = true;
+            }
+            catch (ImportException e)
+            {
+                // One unreadable layer (a logo, say) should not lose the page; the rest is still shown.
+                failure ??= e;
+            }
+        }
+        if (!painted)
+        {
+            throw failure ?? new ImportException($"Page {pageNumber} of the PDF has no image this sample can read.");
+        }
+        return canvas;
+    }
+
+    // The mask of an image as 8 bit opacity: 255 where the image is painted, 0 where the page shows through. A soft mask
+    // (SMask) stores the opacity itself; a stencil mask (Mask) paints where its sample is 0, unless its Decode flips it.
+    private static Pix MaskOf(IPdfImage image, int pageNumber, int w, int h)
+    {
+        IPdfImage mask = image.MaskImage!;
+        Pix grey = Fit(PdfImageDecoder.Decode(mask, pageNumber), w, h).ConvertTo8(false);
+        bool flipped = mask.Decode.Count >= 2 && mask.Decode[0] > mask.Decode[1];
+        bool stencil = mask.IsImageMask || !image.ImageDictionary.ContainsKey(NameToken.Smask);
+        return stencil != flipped ? Pix.Invert(null, grey) : grey;
+    }
+
+    private static Pix Fit(Pix pix, int w, int h) => pix.Width == w && pix.Height == h ? pix : pix.ScaleToSize(w, h);
+
+    private static void SetDpi(Pix pix, double dpi)
+    {
+        int rounded = (int)Math.Round(dpi);
+        if (rounded is >= 70 and <= 1200)
+        {
+            pix.XRes = rounded;
+            pix.YRes = rounded;
+        }
+    }
+}
+
+/// <summary>
+/// The filters of PdfPig with a working JBIG2 decoder: PdfPig itself cannot decode JBIG2, the black and white compression
+/// that many scanned books use for their text pages.
+/// </summary>
+internal sealed class Jbig2FilterProvider : IFilterProvider
+{
+    public static readonly Jbig2FilterProvider Instance = new();
+
+    private readonly IFilter jbig2_ = new PdfboxJbig2DecodeFilter();
+
+    public IReadOnlyList<IFilter> GetFilters(DictionaryToken dictionary) =>
+        Swap(DefaultFilterProvider.Instance.GetFilters(dictionary));
+
+    public IReadOnlyList<IFilter> GetNamedFilters(IReadOnlyList<NameToken> names) =>
+        Swap(DefaultFilterProvider.Instance.GetNamedFilters(names));
+
+    public IReadOnlyList<IFilter> GetAllFilters() => Swap(DefaultFilterProvider.Instance.GetAllFilters());
+
+    private IReadOnlyList<IFilter> Swap(IReadOnlyList<IFilter> filters) =>
+        filters.Select(f => f is Jbig2DecodeFilter ? jbig2_ : f).ToList();
 }
 
 /// <summary>Turns the image of a PDF page into a Leptonica image: JPEG as it is, other kinds by their decoded samples.</summary>
@@ -91,10 +204,14 @@ public static class PdfImageDecoder
         {
             return Pix.ReadMem(image.RawMemory.Span);
         }
-        // Flate, CCITT, JBIG2 and so on: PdfPig converts the supported kinds to PNG.
+        // Flate, CCITT, JBIG2 and so on: PdfPig converts them to PNG.
         if (image.TryGetPng(out byte[]? png) && png != null)
         {
-            return Pix.ReadMem(png);
+            // The PNG is always in colour; a black and white page is made one bit again (a 16th of the memory).
+            Pix pix = Pix.ReadMem(png);
+            bool blackAndWhite = image.BitsPerComponent == 1 &&
+                                 (image.IsImageMask || image.ColorSpaceDetails?.Type == ColorSpace.DeviceGray);
+            return blackAndWhite && pix.Depth != 1 ? pix.ConvertTo1(128) : pix;
         }
         // The rest: raw samples of a one bit or eight bit grey image.
         if (decoded.Length > 0 && image.BitsPerComponent is 1 or 8)

@@ -54,7 +54,10 @@ public partial class MainView : UserControl, IDialogHost
     private readonly ComboBox languageBox_;
     private readonly Button cancelButton_, zoomInButton_, zoomOutButton_, fitButton_;
     private readonly MenuItem exportFb2_, exportEpub_, exportDocx_, exportPdf_;
-    private readonly TextBox pageText_;
+    private readonly PageContentView pageContent_;
+
+    // Counts the requests to show a result, so that a slow one does not overwrite the page that is shown now.
+    private int resultRequest_;
     private readonly TextBlock status_, pageInfo_, hint_, languageText_;
     private readonly ProgressBar progress_;
     private readonly ListBox thumbs_;
@@ -137,7 +140,7 @@ public partial class MainView : UserControl, IDialogHost
         exportEpub_ = Get<MenuItem>("ExportEpub");
         exportDocx_ = Get<MenuItem>("ExportDocx");
         exportPdf_ = Get<MenuItem>("ExportPdf");
-        pageText_ = Get<TextBox>("PageText");
+        pageContent_ = Get<PageContentView>("PageContent");
         status_ = Get<TextBlock>("Status");
         pageInfo_ = Get<TextBlock>("PageInfo");
         hint_ = Get<TextBlock>("Hint");
@@ -553,7 +556,7 @@ public partial class MainView : UserControl, IDialogHost
         {
             pageImage_.Source = null;
             overlay_.SetBlocks(null, 0, 0);
-            pageText_.Text = "";
+            ShowContent(-1, null);
             pageInfo_.Text = "";
             hint_.Text = message;
         }
@@ -578,7 +581,7 @@ public partial class MainView : UserControl, IDialogHost
         {
             // The blocks are drawn when the page image is there (the size is 0 while the thumbnail stands in).
             overlay_.SetBlocks(imageWidth > 0 ? page.Blocks : null, imageWidth, imageHeight);
-            pageText_.Text = page.Text;
+            ShowContent(index, page);
             int words = page.Blocks.SelectMany(b => b.Paragraphs).SelectMany(p => p.Lines).Sum(l => l.Words.Count);
             int pictures = page.Blocks.Count(b => BlockOverlay.KindOf(b.Type) == BlockOverlay.Kind.Picture);
             int tables = page.Blocks.Count(b => BlockOverlay.KindOf(b.Type) == BlockOverlay.Kind.Table);
@@ -587,8 +590,36 @@ public partial class MainView : UserControl, IDialogHost
         else
         {
             overlay_.SetBlocks(null, 0, 0);
-            pageText_.Text = "";
+            ShowContent(-1, null);
             pageInfo_.Text = $"Page {index + 1}: not recognized yet";
+        }
+    }
+
+    // The page as the book builder sees it, made in the background: the pictures are cut out of the page image.
+    private async void ShowContent(int index, OcrPage? page)
+    {
+        int request = ++resultRequest_;
+        BookSession? book = book_;
+        if (page == null || book == null)
+        {
+            pageContent_.Show(null);
+            return;
+        }
+        try
+        {
+            Document.Page view = await Task.Run(() => BookBuilder.BuildPage(index, new BuilderPage(page, () => book.Source.GetPage(index))));
+            if (request == resultRequest_)
+            {
+                pageContent_.Show(view);
+            }
+        }
+        catch (Exception e) when (e is not OutOfMemoryException)
+        {
+            if (request == resultRequest_)
+            {
+                pageContent_.Show(null);
+                pageInfo_.Text += " (the page view failed: " + e.Message + ")";
+            }
         }
     }
 

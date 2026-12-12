@@ -179,7 +179,7 @@
               BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}">
         <DockPanel Margin="10">
           <TextBlock x:Name="PageInfo" DockPanel.Dock="Top" Margin="0,0,0,6" TextWrapping="Wrap" Opacity="0.8" />
-          <TextBox x:Name="PageText" IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap" FontSize="14" />
+          <views:PageContentView x:Name="PageContent" />
         </DockPanel>
       </Border>
 

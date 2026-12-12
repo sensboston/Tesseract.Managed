@@ -36,10 +36,21 @@ internal static class BesidePictures
             }
             bool textLeft = left > right;
             int edge = textLeft ? p.Left : p.Right;
+            // Only a picture that the text flows around: a line of text near it (above or below) runs over its edge without
+            // a gap. A picture in a column of its own has none, and the lines under it are the text of its column.
+            bool flowsAround = blocks.Where(b => IsText(b.Type)).SelectMany(b => b.Paragraphs).SelectMany(x => x.Lines).Any(l =>
+                l.Bounds.Left < edge && l.Bounds.Right > edge && Cut(l, edge, textLeft) == null &&
+                Math.Min(l.Bounds.Right, p.Right) - Math.Max(l.Bounds.Left, p.Left) >= 0.8 * p.Width &&
+                (p.Top - l.Bounds.Bottom is >= 0 and var above && above <= 3 * l.Bounds.Height ||
+                 l.Bounds.Top - p.Bottom is >= 0 and var below && below <= (CaptionLines + 2) * l.Bounds.Height));
+            if (!flowsAround)
+            {
+                continue;
+            }
 
             // The lines under the picture, from the top: each one goes whole to the caption (it lies under the picture), is cut,
             // or stays (it lies beside). The caption ends at a line that runs across the edge without a gap (the text under
-            // both) or after a gap of more than two caption lines.
+            // both) or after a gap of more than two and a half caption lines (the engine may lose a line).
             var lines = blocks.Where(b => IsText(b.Type)).SelectMany(b => b.Paragraphs).SelectMany(x => x.Lines)
                               .Where(l => l.Bounds.Top >= p.Top && l.Bounds.Bottom > p.Bottom - l.Bounds.Height)
                               .OrderBy(l => l.Bounds.Top).ToList();
@@ -55,7 +66,7 @@ internal static class BesidePictures
                 }
                 OcrRect b = Union(real.Select(w => w.Bounds));
                 int last = caption.Count == 0 ? p.Bottom : caption[^1].Bounds.Top;
-                if (b.Top > last + 2.0 * b.Height || b.Top > p.Bottom + CaptionLines * b.Height)
+                if (b.Top > last + 2.5 * b.Height || b.Top > p.Bottom + CaptionLines * b.Height)
                 {
                     break;
                 }

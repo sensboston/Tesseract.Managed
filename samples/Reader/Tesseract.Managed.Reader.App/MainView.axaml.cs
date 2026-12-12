@@ -582,8 +582,9 @@ public partial class MainView : UserControl, IDialogHost
         UpdateZoomText();
         if (book_ != null && book_.Results.TryGetValue(index, out OcrPage? page))
         {
-            // The blocks are drawn when the page image is there (the size is 0 while the thumbnail stands in).
-            overlay_.SetBlocks(imageWidth > 0 ? page.Blocks : null, imageWidth, imageHeight);
+            // The blocks are drawn at once, over the thumbnail too while the page image is loaded (the boxes are in the pixels
+            // of the page that was recognized, and the thumbnail has its shape).
+            overlay_.SetBlocks(page.Blocks, imageWidth > 0 ? imageWidth : page.Width, imageHeight > 0 ? imageHeight : page.Height);
             ShowContent(index, page);
             int words = page.Blocks.SelectMany(b => b.Paragraphs).SelectMany(p => p.Lines).Sum(l => l.Words.Count);
             int pictures = page.Blocks.Count(b => BlockOverlay.KindOf(b.Type) == BlockOverlay.Kind.Picture);

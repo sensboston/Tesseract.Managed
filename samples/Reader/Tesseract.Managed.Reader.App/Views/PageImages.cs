@@ -82,6 +82,8 @@ public sealed class PageImages : IDisposable
 
     private void Run()
     {
+        // Above the recognition: the page that the user looks at comes first.
+        BackgroundThreads.SetPriority(ThreadPriority.AboveNormal);
         while (!stop_)
         {
             signal_.WaitOne();

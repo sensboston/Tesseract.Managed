@@ -95,18 +95,6 @@ internal static class PageAnalyzer
     /// <summary>Analyzes a page.<paramref name="referenceInches"/> is the body line height of the book in inches, 0 for the page's own.</summary>
     internal static Page Analyze(int index, BuilderPage page, BuilderOptions options, double referenceInches = 0)
     {
-        // The captions that the engine joined with the text beside them are cut off first.
-        OcrPage ocr = BesidePictures.Split(page.Ocr);
-        int dpi = DpiOf(ocr);
-        double reference = referenceInches * dpi;
-        if (reference <= 0)
-        {
-            double own = TextUtil.Median(BodyLineHeights(ocr));
-            reference = own > 0 ? own : DefaultBodyPoints / 72.0 * dpi * 1.0;
-        }
-
-        // Pass 1: one item per paragraph, picture or table.
-        var items = new List<Item>();
         Pix? image = null;
         bool imageLoaded = false;
         Func<Pix?> getImage = () =>
@@ -118,6 +106,19 @@ internal static class PageAnalyzer
             }
             return image;
         };
+        // The layout of the engine is mended first: the photographs (Halftones), the drawings that it did not find
+        // (HiddenPictures), the captions that it joined with the text beside them (BesidePictures).
+        OcrPage ocr = BesidePictures.Split(HiddenPictures.Find(Halftones.Find(page.Ocr, getImage), getImage));
+        int dpi = DpiOf(ocr);
+        double reference = referenceInches * dpi;
+        if (reference <= 0)
+        {
+            double own = TextUtil.Median(BodyLineHeights(ocr));
+            reference = own > 0 ? own : DefaultBodyPoints / 72.0 * dpi * 1.0;
+        }
+
+        // Pass 1: one item per paragraph, picture or table.
+        var items = new List<Item>();
         foreach (OcrBlock block in ocr.Blocks)
         {
             if (IsTextType(block.Type))
@@ -501,7 +502,10 @@ internal static class PageAnalyzer
                 return Alignment.Center;
             }
             // A short line against the right edge is judged by the engine only: in a column layout it may be a column's line.
-            if (item.Justification == ParagraphJustification.JUSTIFICATION_RIGHT)
+            // Beside a picture it is a line of the text that flows around it.
+            bool besidePicture = pictures.Any(p => p.Top < b.Bottom && p.Top + p.Height > b.Top &&
+                                                   (p.Left + p.Width <= b.Left + h || p.Left >= b.Right - h));
+            if (item.Justification == ParagraphJustification.JUSTIFICATION_RIGHT && !besidePicture)
             {
                 return Alignment.Right;
             }
@@ -570,7 +574,9 @@ internal static class PageAnalyzer
     private static int HeadingLevel(Item item, Item? next, double ratio, Alignment alignment, string text, double bodyLeft,
                                     double bodyRight)
     {
-        if (item.IsListItem || text.Length == 0)
+        // A paragraph that goes on with a lower case letter continues the text before it (a tall speck of dirt can make its
+        // lines look big).
+        if (item.IsListItem || text.Length == 0 || TextUtil.StartsLower(text))
         {
             return 0;
         }

@@ -23,10 +23,11 @@ Small console programs (net10.0, one `Program.cs` each) that use only the public
 ## Run without arguments
 
 Every sample runs with no arguments: the images come from [images](images) (found by walking up from the executable
-to `Tesseract.Managed.slnx`), and the fast model of `--lang` is downloaded once into the model cache of `OcrModelStore`
-and checked against the manifest (size and SHA-256).
+to `Tesseract.Managed.slnx`), and the best model of `--lang` is downloaded once into the model cache of `OcrModelStore`
+and checked against the manifest (size and SHA-256). `--models fast` takes the fast model instead.
 
-Common options (all optional): `--tessdata DIR` (a folder with `.traineddata` files instead of the cache), `--lang eng`.
+Common options (all optional): `--tessdata DIR` (a folder with `.traineddata` files instead of the cache), `--lang eng`,
+`--models best|fast`.
 Samples that write files take `--out DIR` (default `artifacts/samples-out`).
 
 ## HelloOcr

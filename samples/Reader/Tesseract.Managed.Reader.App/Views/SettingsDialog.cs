@@ -15,8 +15,8 @@ public sealed class SettingsDialog : Dialog
 {
     private readonly AppSettings settings_;
     private readonly TextBox folder_ = new() { PlaceholderText = "Folder with the .traineddata files" };
-    private readonly RadioButton fast_ = new() { Content = "Fast models (smaller, quicker)", GroupName = "kind" };
-    private readonly RadioButton best_ = new() { Content = "Best models (slower, a little more accurate)", GroupName = "kind" };
+    private readonly RadioButton fast_ = new() { Content = "Fast models (smaller, quicker, less accurate)", GroupName = "kind" };
+    private readonly RadioButton best_ = new() { Content = "Best models (more accurate, slower)", GroupName = "kind" };
     private readonly TextBlock kindNote_ = new() { Opacity = 0.7, TextWrapping = Avalonia.Media.TextWrapping.Wrap, MaxWidth = 480 };
     private readonly NumericUpDown threads_ = new() { Minimum = 0, Maximum = 256, Value = 0, FormatString = "0", Width = 140 };
     private readonly CheckBox server_ = new()

@@ -4,8 +4,8 @@ The Reader compiled to WebAssembly: the same views as the desktop app (`../Tesse
 Live at [freeocr.app](https://freeocr.app). This head only does what a browser needs:
 
 - the settings in the local storage of the page;
-- the fast models of English, Russian and Spanish fetched from `models/fast/` of the site at start, the best ones from
-  `models/best/` when they are chosen in Settings;
+- the fast models of English, Russian and Spanish fetched from `models/fast/` of the site at start; the best ones (the
+  default) from `models/best/` when the pages are recognized in the browser;
 - a picked file has no path in a browser, so it is copied into the memory file system of the page; an export is written there
   and then handed to the browser's save dialog (`../Tesseract.Managed.Reader.App/Import/LocalFiles.cs`);
 - the recognition server of the site (`../Tesseract.Managed.Reader.Server`, behind `/api/`) when there is one: then only the

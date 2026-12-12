@@ -1,8 +1,8 @@
 // A sample of OcrModelStore: gets a language model into the per-user cache (or finds it) and prints the folder.
 //
-//   tesseract-download-model [--lang eng] [--best] [--cache DIR]
+//   tesseract-download-model [--lang eng] [--fast] [--cache DIR]
 //
-// Without options it gets the fast English model into the default cache folder.
+// Without options it gets the best English model into the default cache folder; --fast gets the fast one.
 using System;
 using System.Threading.Tasks;
 using Tesseract;
@@ -14,7 +14,7 @@ internal static class Program
     private static async Task<int> Main(string[] args)
     {
         string language = "eng";
-        ModelVariant variant = ModelVariant.Fast;
+        ModelVariant variant = ModelVariant.Best;
         string cache = OcrModelStore.DefaultCacheDirectory;
         for (int i = 0; i < args.Length; i++)
         {
@@ -26,11 +26,14 @@ internal static class Program
                 case "--cache" when i + 1 < args.Length:
                     cache = args[++i];
                     break;
+                case "--fast":
+                    variant = ModelVariant.Fast;
+                    break;
                 case "--best":
                     variant = ModelVariant.Best;
                     break;
                 default:
-                    Console.Error.WriteLine("usage: tesseract-download-model [--lang eng] [--best] [--cache DIR]");
+                    Console.Error.WriteLine("usage: tesseract-download-model [--lang eng] [--fast] [--cache DIR]");
                     return 1;
             }
         }

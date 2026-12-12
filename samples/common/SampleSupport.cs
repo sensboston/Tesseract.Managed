@@ -95,8 +95,9 @@ internal static class Sample
         return dir;
     }
 
-    // The folder of the traineddata files: --tessdata, or the model cache of OcrModelStore. The fast models of the
-    // languages in --lang (default eng) are downloaded into the cache on the first run and checked against the manifest.
+    // The folder of the traineddata files: --tessdata, or the model cache of OcrModelStore. The best models of the
+    // languages in --lang (default eng) are downloaded into the cache on the first run and checked against the manifest;
+    // --models fast takes the fast ones (smaller and quicker, less accurate).
     public static string TessdataDir(SampleArgs args)
     {
         if (args.Get("tessdata") is string given)
@@ -108,12 +109,13 @@ internal static class Sample
             return given;
         }
         var store = new OcrModelStore(OcrModelStore.DefaultCacheDirectory);
+        ModelVariant variant = args.Get("models", "best") == "fast" ? ModelVariant.Fast : ModelVariant.Best;
         string? dir = null;
         foreach (string language in args.Get("lang", "eng").Split('+'))
         {
             try
             {
-                dir = store.EnsureAsync(language, ModelVariant.Fast).GetAwaiter().GetResult();
+                dir = store.EnsureAsync(language, variant).GetAwaiter().GetResult();
             }
             catch (Exception exception) when (exception is OcrException or IOException or System.Net.Http.HttpRequestException)
             {

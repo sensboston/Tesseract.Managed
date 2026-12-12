@@ -84,19 +84,15 @@ public sealed class BookSession : IDisposable
 
     private readonly CancellationTokenSource thumbnailsCancel_ = new();
 
-    private readonly bool thumbnails_;
-
     // 1 for the pages whose thumbnail is made or being made.
     private readonly int[] thumbnailStarted_;
 
     /// <param name="source">The pages.</param>
-    /// <param name="thumbnails">Make the thumbnails of the pages; a batch run (nobody sees the window) makes none.</param>
-    public BookSession(IPageSource source, bool thumbnails = true)
+    public BookSession(IPageSource source)
     {
         // Every read of a page (the viewer, the recognition, the thumbnails) makes the thumbnail if it is not there yet, so
         // the image of a big page is decoded once for both.
-        thumbnails_ = thumbnails;
-        Source = thumbnails ? new ThumbnailingSource(source, this) : source;
+        Source = new ThumbnailingSource(source, this);
         thumbnailStarted_ = new int[source.PageCount];
         Title = source.Name;
         for (int i = 0; i < source.PageCount; i++)
@@ -125,10 +121,6 @@ public sealed class BookSession : IDisposable
     /// </summary>
     public void StartThumbnails()
     {
-        if (!thumbnails_)
-        {
-            return;
-        }
         CancellationToken token = thumbnailsCancel_.Token;
         var thread = new Thread(() =>
         {

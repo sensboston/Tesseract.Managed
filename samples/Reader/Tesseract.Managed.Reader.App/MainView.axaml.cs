@@ -463,7 +463,7 @@ public partial class MainView : UserControl, IDialogHost
             CancelDetection();
             images_?.Dispose();
             book_?.Dispose();
-            book_ = new BookSession(source, thumbnails: !options_.Batch);
+            book_ = new BookSession(source);
             shownPage_ = -1;
             images_ = new PageImages(source.GetPage, source.PageCount, bitmap => pageImage_.Source == bitmap);
             images_.Loaded += OnPageLoaded;

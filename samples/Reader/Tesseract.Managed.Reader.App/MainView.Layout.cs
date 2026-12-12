@@ -118,7 +118,7 @@ public partial class MainView
         if (!compact_)
         {
             thumbsPanel_.IsVisible = true;
-            thumbsPanel_.Width = 150;
+            thumbsPanel_.Width = 124;
             DockPanel.SetDock(thumbsPanel_, Dock.Left);
             body_.IsVisible = true;
             pagePane_.IsVisible = true;

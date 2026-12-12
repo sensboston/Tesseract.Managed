@@ -60,6 +60,10 @@ public partial class MainView : UserControl, IDialogHost
     private int resultRequest_;
     private int contentIndex_ = -1;
     private OcrPage? contentPage_;
+    // The views of the builder made with the page image (the second pass), by page; a page that is shown again needs no
+    // second decoding of its image.
+    private readonly Dictionary<int, (OcrPage Page, Document.Page View)> fullViews_ = new();
+    private bool contentFull_;
     private readonly TextBlock status_, pageInfo_, hint_, languageText_;
     private readonly ProgressBar progress_;
     private readonly ListBox thumbs_;
@@ -463,9 +467,12 @@ public partial class MainView : UserControl, IDialogHost
             CancelDetection();
             images_?.Dispose();
             book_?.Dispose();
-            book_ = new BookSession(source, thumbnails: !options_.Batch);
+            book_ = new BookSession(source);
+            fullViews_.Clear();
             shownPage_ = -1;
-            images_ = new PageImages(source.GetPage, source.PageCount, bitmap => pageImage_.Source == bitmap);
+            BookSession session = book_!;
+            images_ = new PageImages(source.GetPage, source.PageCount, bitmap => pageImage_.Source == bitmap,
+                                     busy => session.PauseThumbnails(busy));
             images_.Loaded += OnPageLoaded;
             images_.Failed += OnPageFailed;
             defaultTitle_ = source.Name;
@@ -582,13 +589,8 @@ public partial class MainView : UserControl, IDialogHost
         UpdateZoomText();
         if (book_ != null && book_.Results.TryGetValue(index, out OcrPage? page))
         {
-            // The blocks are drawn when the page image is there (the size is 0 while the thumbnail stands in).
-            overlay_.SetBlocks(imageWidth > 0 ? page.Blocks : null, imageWidth, imageHeight);
+            // The blocks and the text come from the book builder (ShowContent).
             ShowContent(index, page);
-            int words = page.Blocks.SelectMany(b => b.Paragraphs).SelectMany(p => p.Lines).Sum(l => l.Words.Count);
-            int pictures = page.Blocks.Count(b => BlockOverlay.KindOf(b.Type) == BlockOverlay.Kind.Picture);
-            int tables = page.Blocks.Count(b => BlockOverlay.KindOf(b.Type) == BlockOverlay.Kind.Table);
-            pageInfo_.Text = $"Page {index + 1}: {words} words, confidence {page.MeanConfidence:0}%, {pictures} pictures, {tables} tables";
         }
         else
         {
@@ -602,31 +604,51 @@ public partial class MainView : UserControl, IDialogHost
     // moment for a big scan, so a page with pictures gets them in the background.
     private async void ShowContent(int index, OcrPage? page)
     {
-        // The same page again (the page image came after the thumbnail): nothing to do.
-        if (index == contentIndex_ && ReferenceEquals(page, contentPage_))
+        BookSession? book = book_;
+        bool sameContent = index == contentIndex_ && ReferenceEquals(page, contentPage_);
+        // The same page again (the page image came after the thumbnail): only the second pass may be left.
+        if (sameContent && (contentFull_ || page == null))
         {
             return;
         }
-        contentIndex_ = index;
-        contentPage_ = page;
         int request = ++resultRequest_;
-        BookSession? book = book_;
-        if (page == null || book == null)
+        if (!sameContent)
         {
-            pageContent_.Show(null);
-            return;
+            contentIndex_ = index;
+            contentPage_ = page;
+            contentFull_ = false;
+            if (page == null || book == null)
+            {
+                pageContent_.Show(null);
+                return;
+            }
         }
         try
         {
-            pageContent_.Show(BookBuilder.BuildPage(index, new BuilderPage(page, () => null)));
-            if (!page.Blocks.Any(b => BlockOverlay.KindOf(b.Type) == BlockOverlay.Kind.Picture))
+            if (fullViews_.TryGetValue(index, out var known) && ReferenceEquals(known.Page, page))
+            {
+                ShowView(page!, known.View, keepScroll: sameContent);
+                contentFull_ = true;
+                return;
+            }
+            if (!sameContent)
+            {
+                ShowView(page!, BookBuilder.BuildPage(index, new BuilderPage(page!, () => null)), keepScroll: false);
+            }
+            // With the page image the builder also finds the photographs and the drawings that the engine missed. It reads
+            // the image once the viewer has its own, so that the two do not slow each other down.
+            if (images_?.TryGet(index) == null || book == null)
             {
                 return;
             }
-            Document.Page view = await Task.Run(() => BookBuilder.BuildPage(index, new BuilderPage(page, () => book.Source.GetPage(index))));
+            contentFull_ = true;
+            OcrPage ocr = page!;
+            Pix? shown = images_?.ImageOf(index);
+            Document.Page view = await Task.Run(() => BookBuilder.BuildPage(index, new BuilderPage(ocr, () => shown ?? book.Source.GetPage(index))));
+            fullViews_[index] = (ocr, view);
             if (request == resultRequest_)
             {
-                pageContent_.Show(view, keepScroll: true);
+                ShowView(ocr, view, keepScroll: true);
             }
         }
         catch (Exception e) when (e is not OutOfMemoryException)
@@ -637,6 +659,75 @@ public partial class MainView : UserControl, IDialogHost
                 pageInfo_.Text += " (the page view failed: " + e.Message + ")";
             }
         }
+    }
+
+    // The blocks of the builder over the page (over the thumbnail too: the boxes are in the pixels of the page that was
+    // recognized, and the thumbnail has its shape), its text on the right, and the counts over the text.
+    private void ShowView(OcrPage page, Document.Page view, bool keepScroll)
+    {
+        var blocks = new List<OcrBlock>();
+        foreach (Document.Block b in view.Blocks.Where(b => b is not Document.Paragraph))
+        {
+            blocks.Add(Frame(b is Document.Picture ? Tesseract.CCStruct.PolyBlockType.PT_FLOWING_IMAGE : Tesseract.CCStruct.PolyBlockType.PT_TABLE,
+                             b.Bounds, null));
+        }
+        // The text is shown as regions, not paragraph by paragraph: the paragraphs of a column that follow each other make one
+        // region (two plain columns are two regions). A region that runs into a picture is outlined along its lines.
+        var pictures = view.Blocks.OfType<Document.Picture>().Select(p => p.Bounds).ToList();
+        foreach (List<Document.Paragraph> region in TextRegions(view.Blocks.OfType<Document.Paragraph>().ToList()))
+        {
+            Document.Rect r = region.Select(p => p.Bounds).Aggregate(Union);
+            bool touches = pictures.Any(p => r.Left < p.Left + p.Width && p.Left < r.Left + r.Width &&
+                                             r.Top < p.Top + p.Height && p.Top < r.Top + r.Height);
+            var lines = region.SelectMany(p => p.Lines ?? Array.Empty<Document.Rect>()).ToList();
+            blocks.Add(Frame(Tesseract.CCStruct.PolyBlockType.PT_FLOWING_TEXT, r,
+                             touches && lines.Count > 0 ? BlockOverlay.Outline(lines.Select(l => new OcrRect(l.Left, l.Top, l.Width, l.Height)).ToList()) : null));
+        }
+        overlay_.SetBlocks(blocks, view.Width, view.Height);
+        pageContent_.Show(view, keepScroll);
+        int words = page.Blocks.SelectMany(b => b.Paragraphs).SelectMany(p => p.Lines).Sum(l => l.Words.Count);
+        pageInfo_.Text = $"Page {view.Index + 1}: {words} words, confidence {page.MeanConfidence:0}%, " +
+                         $"{view.Blocks.OfType<Document.Picture>().Count()} pictures, {view.Blocks.OfType<Document.Table>().Count()} tables";
+    }
+
+    // A frame for the overlay: the kind, the box and the outline (null for the box).
+    private static OcrBlock Frame(Tesseract.CCStruct.PolyBlockType type, Document.Rect r, IReadOnlyList<OcrPoint>? outline) =>
+        new(type, new OcrRect(r.Left, r.Top, r.Width, r.Height), outline, default, default, default, 0, Array.Empty<OcrParagraph>());
+
+    private static Document.Rect Union(Document.Rect a, Document.Rect b) =>
+        Document.Rect.FromEdges(Math.Min(a.Left, b.Left), Math.Min(a.Top, b.Top), Math.Max(a.Left + a.Width, b.Left + b.Width),
+                                Math.Max(a.Top + a.Height, b.Top + b.Height));
+
+    // The paragraphs in reading order grouped into regions: a paragraph joins the region before it when it is below it in the
+    // same column (overlapping it by most of the narrower width) with no more than one and a half lines between them.
+    // Headings stand alone.
+    private static List<List<Document.Paragraph>> TextRegions(List<Document.Paragraph> paragraphs)
+    {
+        var regions = new List<List<Document.Paragraph>>();
+        foreach (Document.Paragraph p in paragraphs)
+        {
+            List<Document.Paragraph>? last = regions.Count > 0 ? regions[^1] : null;
+            if (last != null && p.Style.HeadingLevel == 0 && last[^1].Style.HeadingLevel == 0)
+            {
+                Document.Rect r = last.Select(x => x.Bounds).Aggregate(Union);
+                int line = LineHeight(p);
+                int overlap = Math.Min(r.Left + r.Width, p.Bounds.Left + p.Bounds.Width) - Math.Max(r.Left, p.Bounds.Left);
+                int gap = p.Bounds.Top - (r.Top + r.Height);
+                if (overlap >= 0.7 * Math.Min(r.Width, p.Bounds.Width) && gap >= -line && gap <= 1.5 * line)
+                {
+                    last.Add(p);
+                    continue;
+                }
+            }
+            regions.Add(new List<Document.Paragraph> { p });
+        }
+        return regions;
+    }
+
+    private static int LineHeight(Document.Paragraph p)
+    {
+        var heights = (p.Lines ?? Array.Empty<Document.Rect>()).Select(l => l.Height).OrderBy(h => h).ToList();
+        return heights.Count > 0 ? heights[heights.Count / 2] : Math.Max(1, p.Bounds.Height);
     }
 
     private static void SaveScreenshot(TopLevel window, string path)

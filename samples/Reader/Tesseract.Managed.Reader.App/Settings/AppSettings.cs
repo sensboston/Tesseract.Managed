@@ -19,8 +19,8 @@ public sealed class AppSettings
     /// </summary>
     public string TessdataDir { get; set; } = "";
 
-    /// <summary>True to prefer the "best" models (slower, a little more accurate) when the folder has both kinds.</summary>
-    public bool UseBestModels { get; set; }
+    /// <summary>True to prefer the "best" models (more accurate, slower) when the folder has both kinds; the default.</summary>
+    public bool UseBestModels { get; set; } = true;
 
     /// <summary>The number of pages recognized at the same time; 0 means one per processor.</summary>
     public int Threads { get; set; }

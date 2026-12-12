@@ -84,19 +84,15 @@ public sealed class BookSession : IDisposable
 
     private readonly CancellationTokenSource thumbnailsCancel_ = new();
 
-    private readonly bool thumbnails_;
-
     // 1 for the pages whose thumbnail is made or being made.
     private readonly int[] thumbnailStarted_;
 
     /// <param name="source">The pages.</param>
-    /// <param name="thumbnails">Make the thumbnails of the pages; a batch run (nobody sees the window) makes none.</param>
-    public BookSession(IPageSource source, bool thumbnails = true)
+    public BookSession(IPageSource source)
     {
         // Every read of a page (the viewer, the recognition, the thumbnails) makes the thumbnail if it is not there yet, so
         // the image of a big page is decoded once for both.
-        thumbnails_ = thumbnails;
-        Source = thumbnails ? new ThumbnailingSource(source, this) : source;
+        Source = new ThumbnailingSource(source, this);
         thumbnailStarted_ = new int[source.PageCount];
         Title = source.Name;
         for (int i = 0; i < source.PageCount; i++)
@@ -123,17 +119,25 @@ public sealed class BookSession : IDisposable
     /// Makes the thumbnails one after the other on a thread of its own (the thread pool is busy while the book is recognized)
     /// and sets them on the items. Pages that were read for another reason already have theirs.
     /// </summary>
+    /// <summary>Holds the thumbnails back (true) or lets them go on (false); from any thread.</summary>
+    public void PauseThumbnails(bool pause) => thumbnailsPaused_ = pause;
+
+    private volatile bool thumbnailsPaused_;
+
     public void StartThumbnails()
     {
-        if (!thumbnails_)
-        {
-            return;
-        }
         CancellationToken token = thumbnailsCancel_.Token;
         var thread = new Thread(() =>
         {
+            // Below the page view: the page that the user clicked comes first.
+            BackgroundThreads.SetPriority(ThreadPriority.BelowNormal);
             foreach (PageItem item in Items)
             {
+                // While the viewer reads the page that was clicked, the thumbnails wait.
+                while (thumbnailsPaused_ && !token.IsCancellationRequested)
+                {
+                    Thread.Sleep(10);
+                }
                 if (token.IsCancellationRequested)
                 {
                     return;

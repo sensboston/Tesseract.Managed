@@ -6,8 +6,8 @@ JSON) go back, made by the same engine with the same options as the desktop Read
 
 ```
 GET  /api/health
-POST /api/ocr?lang=rus+eng&best=0&pdf=0          body: the page image (JPEG, PNG, ...)
-POST /api/detect?candidates=eng+rus+spa&best=0   form: a few page images as "pages"
+POST /api/ocr?lang=rus+eng&best=1&pdf=0          body: the page image (JPEG, PNG, ...)
+POST /api/detect?candidates=eng+rus+spa&best=1   form: a few page images as "pages"
 ```
 
 - Models: a tessdata folder with `fast/` and `best/` in it (`--Models DIR`, default `tessdata` next to the program).

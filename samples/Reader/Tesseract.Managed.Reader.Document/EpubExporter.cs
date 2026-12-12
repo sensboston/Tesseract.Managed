@@ -30,6 +30,11 @@ public static class EpubExporter
         "figure { margin: 1em 0; text-align: center; }\n" +
         "figure img { max-width: 100%; height: auto; }\n" +
         "figcaption { font-size: 0.9em; font-style: italic; }\n" +
+        // A picture that the text flows around; its width is a share of the text column, as on the page.
+        "figure.left { float: left; margin: 0.2em 1em 0.5em 0; }\n" +
+        "figure.right { float: right; margin: 0.2em 0 0.5em 1em; }\n" +
+        "figure.left img, figure.right img { width: 100%; }\n" +
+        "h1, h2, h3, table { clear: both; }\n" +
         "table { border-collapse: collapse; margin: 1em auto; }\n" +
         "td { border: 1px solid #888; padding: 0.2em 0.5em; vertical-align: top; }\n";
 
@@ -255,6 +260,12 @@ public static class EpubExporter
     {
         images.Add(picture);
         xml.WriteStartElement("figure");
+        if (picture.Wrap != Wrap.None)
+        {
+            xml.WriteAttributeString("class", picture.Wrap == Wrap.Left ? "left" : "right");
+            double percent = Math.Round(Math.Clamp(picture.ColumnShare, 0.1, 1) * 100, 1);
+            xml.WriteAttributeString("style", "width: " + percent.ToString(CultureInfo.InvariantCulture) + "%");
+        }
         xml.WriteStartElement("img");
         xml.WriteAttributeString("src", "images/" + ImageName(images.Count - 1));
         xml.WriteAttributeString("alt", TextUtil.XmlClean(picture.Caption ?? string.Empty));

@@ -1,7 +1,7 @@
 // The DOCX exporter (DocumentFormat.OpenXml): the styles Normal, Heading1..3, BodyIndent (Normal with a first line indent),
-// Caption and TableGrid; runs with bold, italic, size and language; inline pictures sized by the dpi of their page, floating
-// pictures (the text flows around them) sized by their share of the column; tables with a grid. The page is A4 with 2 cm
-// margins.
+// Caption and TableGrid; runs with bold, italic, size and language; inline pictures sized by the dpi of their page; pictures
+// that the text flows around in a floating table with their caption, as wide as their share of the column; tables with a
+// grid. The page is A4 with 2 cm margins.
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -57,32 +57,18 @@ public static class DocxExporter
             {
                 body.AppendChild(HeadingParagraph(section.Title!.Trim(), 1));
             }
-            // A picture that the text flows around is anchored in the paragraph that follows it.
-            W.Run? floating = null;
             foreach (Block block in section.Blocks)
             {
-                if (floating != null && block is not Paragraph)
-                {
-                    body.AppendChild(new W.Paragraph(floating));
-                    floating = null;
-                }
                 switch (block)
                 {
                     case Paragraph paragraph:
                         if (TextUtil.PlainText(paragraph.Spans).Trim().Length > 0)
                         {
-                            W.Paragraph element = BodyParagraph(paragraph);
-                            if (floating != null)
-                            {
-                                element.InsertAt(floating, element.ParagraphProperties == null ? 0 : 1);
-                                floating = null;
-                            }
-                            body.AppendChild(element);
+                            body.AppendChild(BodyParagraph(paragraph));
                         }
                         break;
-                    // Word cannot keep a caption with a floating picture without a text box: such a picture stays in the flow.
-                    case Picture { Wrap: not Wrap.None, Caption: null or "" } picture:
-                        floating = FloatingRun(context, picture);
+                    case Picture { Wrap: not Wrap.None } picture:
+                        body.AppendChild(FloatingTable(context, picture));
                         break;
                     case Picture picture:
                         body.AppendChild(PictureParagraph(context, picture));
@@ -96,10 +82,6 @@ public static class DocxExporter
                         body.AppendChild(new W.Paragraph());
                         break;
                 }
-            }
-            if (floating != null)
-            {
-                body.AppendChild(new W.Paragraph(floating));
             }
         }
         // A body must end with a paragraph and then the section properties (page size and margins).
@@ -304,7 +286,7 @@ public static class DocxExporter
         return paragraph;
     }
 
-    private static W.Paragraph PictureParagraph(Context context, Picture picture)
+    private static W.Paragraph PictureParagraph(Context context, Picture picture, long? fixedWidth = null)
     {
         string relationship = AddImage(context, picture);
 
@@ -319,6 +301,11 @@ public static class DocxExporter
         double scale = Math.Min(1.0, Math.Min((double)maxWidth / width, (double)maxHeight / height));
         width = Math.Max(1, (long)(width * scale));
         height = Math.Max(1, (long)(height * scale));
+        if (fixedWidth is long w)
+        {
+            height = Math.Max(1, height * w / width);
+            width = w;
+        }
 
         uint id = context.NextPictureId++;
         var drawing = new W.Drawing(
@@ -336,36 +323,39 @@ public static class DocxExporter
             new W.Run(drawing));
     }
 
-    // A picture that the text flows around: anchored at the left or the right of the column, as wide as its share of the
-    // column on the page, with the text on the other side (wrap square).
-    private static W.Run FloatingRun(Context context, Picture picture)
+    // A picture that the text flows around: a floating table of one cell, at the left or the right of the text, as wide as the
+    // share of the column that the picture has on the page, with the picture and its caption. Word wraps the text that follows
+    // around a floating table, and the caption stays with the picture.
+    private static W.Table FloatingTable(Context context, Picture picture)
     {
-        string relationship = AddImage(context, picture);
-        long textWidth = (PageWidth - 2L * Margin) * EmuPerTwip;
-        long width = Math.Max(1, (long)(textWidth * Math.Clamp(picture.ColumnShare, 0.1, 1)));
-        long height = Math.Max(1, width * Math.Max(1, picture.PixelHeight) / Math.Max(1, picture.PixelWidth));
-        const uint Gap = 114300; // 0.125 inch between the picture and the text
-        uint id = context.NextPictureId++;
-        var anchor = new DW.Anchor(
-            new DW.SimplePosition { X = 0L, Y = 0L },
-            new DW.HorizontalPosition(new DW.HorizontalAlignment(picture.Wrap == Wrap.Left ? "left" : "right"))
-            {
-                RelativeFrom = DW.HorizontalRelativePositionValues.Column,
-            },
-            new DW.VerticalPosition(new DW.PositionOffset("0")) { RelativeFrom = DW.VerticalRelativePositionValues.Paragraph },
-            new DW.Extent { Cx = width, Cy = height },
-            new DW.EffectExtent { LeftEdge = 0L, TopEdge = 0L, RightEdge = 0L, BottomEdge = 0L },
-            new DW.WrapSquare { WrapText = DW.WrapTextValues.BothSides },
-            new DW.DocProperties { Id = id, Name = PictureName(id), Description = string.Empty },
-            new DW.NonVisualGraphicFrameDrawingProperties(new A.GraphicFrameLocks { NoChangeAspect = true }),
-            Graphic(id, relationship, width, height))
+        long textTwips = PageWidth - 2L * Margin;
+        long twips = Math.Max(720, (long)(textTwips * Math.Clamp(picture.ColumnShare, 0.1, 1)));
+        string width = twips.ToString(CultureInfo.InvariantCulture);
+        var cell = new W.TableCell(
+            new W.TableCellProperties(new W.TableCellWidth { Width = width, Type = W.TableWidthUnitValues.Dxa }),
+            PictureParagraph(context, picture, twips * EmuPerTwip));
+        if (!string.IsNullOrWhiteSpace(picture.Caption))
         {
-            DistanceFromTop = 0U, DistanceFromBottom = Gap,
-            DistanceFromLeft = picture.Wrap == Wrap.Right ? Gap : 0U,
-            DistanceFromRight = picture.Wrap == Wrap.Left ? Gap : 0U,
-            SimplePos = false, RelativeHeight = 1U, BehindDoc = false, Locked = false, LayoutInCell = true, AllowOverlap = false,
-        };
-        return new W.Run(new W.Drawing(anchor));
+            cell.AppendChild(CaptionParagraph(picture.Caption!));
+        }
+        bool left = picture.Wrap == Wrap.Left;
+        return new W.Table(
+            new W.TableProperties(
+                new W.TablePositionProperties
+                {
+                    LeftFromText = (short)(left ? 0 : 180), RightFromText = (short)(left ? 180 : 0), BottomFromText = 120,
+                    VerticalAnchor = W.VerticalAnchorValues.Text, HorizontalAnchor = W.HorizontalAnchorValues.Margin,
+                    TablePositionXAlignment = left ? W.HorizontalAlignmentValues.Left : W.HorizontalAlignmentValues.Right,
+                    TablePositionY = 1,
+                },
+                new W.TableOverlap { Val = W.TableOverlapValues.Never },
+                new W.TableWidth { Width = width, Type = W.TableWidthUnitValues.Dxa },
+                new W.TableLayout { Type = W.TableLayoutValues.Fixed },
+                new W.TableCellMarginDefault(
+                    new W.TableCellLeftMargin { Width = 0, Type = W.TableWidthValues.Dxa },
+                    new W.TableCellRightMargin { Width = 0, Type = W.TableWidthValues.Dxa })),
+            new W.TableGrid(new W.GridColumn { Width = width }),
+            new W.TableRow(cell));
     }
 
     private static string AddImage(Context context, Picture picture)

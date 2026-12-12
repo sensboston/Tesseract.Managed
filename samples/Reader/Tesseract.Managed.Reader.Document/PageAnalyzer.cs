@@ -35,7 +35,21 @@ internal static class PageAnalyzer
         internal bool Consumed;
     }
 
-    internal static int DpiOf(OcrPage ocr) => ocr.Resolution > 0 ? ocr.Resolution : 300;
+    // Below this the resolution of an image is not believed: Tesseract puts 70 when the image has none (a JPEG with an aspect
+    // ratio only), and scans are not that coarse.
+    private const int MinCredibleDpi = 100;
+
+    // The resolution of the page. When the image does not tell it, it is estimated from the text: the body lines are taken for
+    // lines of the usual body size (DefaultBodyPoints), so that the sizes in the exported book are sensible.
+    internal static int DpiOf(OcrPage ocr)
+    {
+        if (ocr.Resolution >= MinCredibleDpi)
+        {
+            return ocr.Resolution;
+        }
+        double line = TextUtil.Median(BodyLineHeights(ocr));
+        return line > 0 ? Math.Clamp((int)Math.Round(line * 72.0 / DefaultBodyPoints), MinCredibleDpi, 1200) : 300;
+    }
 
     // The line heights (pixels) of the body-like paragraphs (three lines or more) of a page; all lines if there are none.
     internal static List<double> BodyLineHeights(OcrPage ocr)
@@ -81,7 +95,8 @@ internal static class PageAnalyzer
     /// <summary>Analyzes a page.<paramref name="referenceInches"/> is the body line height of the book in inches, 0 for the page's own.</summary>
     internal static Page Analyze(int index, BuilderPage page, BuilderOptions options, double referenceInches = 0)
     {
-        OcrPage ocr = page.Ocr;
+        // The captions that the engine joined with the text beside them are cut off first.
+        OcrPage ocr = BesidePictures.Split(page.Ocr);
         int dpi = DpiOf(ocr);
         double reference = referenceInches * dpi;
         if (reference <= 0)
@@ -148,16 +163,22 @@ internal static class PageAnalyzer
             bodyRight = ocr.Width;
         }
 
-        // Pictures take their captions.
+        // Pictures take their captions. Text inside a picture (the labels of a drawing) is a part of the picture.
         for (int i = 0; i < items.Count; i++)
         {
             if (items[i].Block is Picture)
             {
+                Rect b = items[i].Block.Bounds;
+                foreach (Item label in items.Where(t => t.Source != null && !t.Consumed && Inside(ToRect(t.Source.Bounds), b)))
+                {
+                    label.Consumed = true;
+                }
                 TakeCaption(items, i, reference);
             }
         }
 
         // Pass 2: the paragraphs with their styles.
+        List<Rect> pictures = items.Where(x => x.Block is Picture).Select(x => x.Block.Bounds).ToList();
         var blocks = new List<Block>();
         for (int i = 0; i < items.Count; i++)
         {
@@ -180,7 +201,23 @@ internal static class PageAnalyzer
                     break;
                 }
             }
-            blocks.Add(MakeParagraph(index, item, next, ocr, options, reference, bodyLeft, bodyRight, dpi));
+            // Beside a picture the text column is narrower: it ends at the picture.
+            Rect own = ToRect(item.Source.Bounds);
+            double left = bodyLeft;
+            double right = bodyRight;
+            foreach (Rect p in items.Where(x => x.Block is Picture).Select(x => x.Block.Bounds)
+                                    .Where(p => p.Top < own.Top + own.Height && p.Top + p.Height > own.Top))
+            {
+                if (p.Left + p.Width <= own.Left + reference)
+                {
+                    left = Math.Max(left, p.Left + p.Width);
+                }
+                else if (p.Left >= own.Left + own.Width - reference)
+                {
+                    right = Math.Min(right, p.Left);
+                }
+            }
+            blocks.Add(MakeParagraph(index, item, next, ocr, options, reference, left, right, dpi, pictures));
         }
 
         // Pass 3: the pictures that the text flows around.
@@ -255,6 +292,14 @@ internal static class PageAnalyzer
         type == PolyBlockType.PT_PULLOUT_IMAGE || type == PolyBlockType.PT_EQUATION;
 
     private static Rect ToRect(OcrRect r) => new Rect(r.Left, r.Top, r.Width, r.Height);
+
+    // Most (80%) of the area of the first rectangle is inside the second.
+    private static bool Inside(Rect a, Rect b)
+    {
+        long w = Math.Min(a.Left + a.Width, b.Left + b.Width) - Math.Max(a.Left, b.Left);
+        long h = Math.Min(a.Top + a.Height, b.Top + b.Height) - Math.Max(a.Top, b.Top);
+        return w > 0 && h > 0 && w * h >= 0.8 * a.Width * a.Height;
+    }
 
     // An item for a paragraph of the engine; the block is made in pass 2.
     private static Item? TextItem(int index, PolyBlockType type, OcrParagraph paragraph)
@@ -337,7 +382,8 @@ internal static class PageAnalyzer
                 continue;
             }
             Item item = items[candidate];
-            if (item.Source == null || item.Consumed || item.LineCount > 4)
+            // A caption block may be longer: the lines cut off under a picture (BesidePictures).
+            if (item.Source == null || item.Consumed || item.LineCount > (item.Type == PolyBlockType.PT_CAPTION_TEXT ? 8 : 4))
             {
                 continue;
             }
@@ -376,7 +422,7 @@ internal static class PageAnalyzer
 
     // Pass 2 for a paragraph: spans, style, heading level.
     private static Block MakeParagraph(int index, Item item, Item? next, OcrPage ocr, BuilderOptions options, double reference,
-                                       double bodyLeft, double bodyRight, int dpi)
+                                       double bodyLeft, double bodyRight, int dpi, List<Rect> pictures)
     {
         OcrParagraph source = item.Source!;
         double ratio = reference > 0 ? item.LineHeight / reference : 1.0;
@@ -387,7 +433,7 @@ internal static class PageAnalyzer
         }
         IReadOnlyList<Span> spans = BuildSpans(item.Lines, (float)sizePt, options.Dehyphenate);
 
-        Alignment alignment = AlignmentOf(item, bodyLeft, bodyRight);
+        Alignment alignment = AlignmentOf(item, bodyLeft, bodyRight, pictures);
         string text = TextUtil.PlainText(spans).Trim();
         int heading = HeadingLevel(item, next, ratio, alignment, text, bodyLeft, bodyRight);
         bool indent = heading == 0 && alignment != Alignment.Center && FirstLineIndented(item);
@@ -437,7 +483,9 @@ internal static class PageAnalyzer
         return TextUtil.Merge(pieces);
     }
 
-    private static Alignment AlignmentOf(Item item, double bodyLeft, double bodyRight)
+    // The edges of a line are measured from the edges of its column: beside a picture the column ends at the picture, so the
+    // lines of a paragraph that flows around a picture are still flush with their column.
+    private static Alignment AlignmentOf(Item item, double bodyLeft, double bodyRight, List<Rect> pictures)
     {
         List<OcrLine> lines = item.Lines;
         double h = Math.Max(1, item.LineHeight);
@@ -460,14 +508,28 @@ internal static class PageAnalyzer
             return Alignment.Left;
         }
 
+        // The lines beside a picture (at their left or right) are moved by the difference between their common edge and the
+        // edge of the other lines, so that the column beside the picture counts as flush.
+        bool PictureLeft(OcrLine l) => pictures.Any(p => p.Top < l.Bounds.Bottom && p.Top + p.Height > l.Bounds.Top &&
+                                                         p.Left + p.Width <= l.Bounds.Left + h);
+        bool PictureRight(OcrLine l) => pictures.Any(p => p.Top < l.Bounds.Bottom && p.Top + p.Height > l.Bounds.Top &&
+                                                          p.Left >= l.Bounds.Right - h);
+        var rest = lines.Skip(1).ToList();
+        double leftShift = rest.Any(PictureLeft) && rest.Any(l => !PictureLeft(l))
+            ? rest.Where(PictureLeft).Min(l => l.Bounds.Left) - rest.Where(l => !PictureLeft(l)).Min(l => l.Bounds.Left) : 0;
+        double rightShift = lines.Any(PictureRight) && lines.Any(l => !PictureRight(l))
+            ? lines.Where(l => !PictureRight(l)).Max(l => l.Bounds.Right) - lines.Where(PictureRight).Max(l => l.Bounds.Right) : 0;
+        double LeftOf(OcrLine l) => l.Bounds.Left - (PictureLeft(l) ? leftShift : 0);
+        double RightOf(OcrLine l) => l.Bounds.Right + (PictureRight(l) ? rightShift : 0);
+
         // The first line may be indented, so the left edge is judged by the other lines.
         var others = lines.Skip(1).ToList();
-        double left = others.Min(l => l.Bounds.Left);
-        double right = lines.Max(l => l.Bounds.Right);
-        bool leftAligned = others.All(l => l.Bounds.Left - left <= 0.6 * h);
+        double left = others.Min(LeftOf);
+        double right = lines.Max(RightOf);
+        bool leftAligned = others.All(l => LeftOf(l) - left <= 0.6 * h);
         // Lines except the last one reach the right edge.
         var inner = lines.Take(lines.Count - 1).ToList();
-        bool rightFlush = inner.All(l => right - l.Bounds.Right <= 0.6 * h);
+        bool rightFlush = inner.All(l => right - RightOf(l) <= 0.6 * h);
         if (leftAligned && rightFlush && lines.Count >= 3)
         {
             return Alignment.Justify;

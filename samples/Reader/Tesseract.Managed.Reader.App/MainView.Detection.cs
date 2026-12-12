@@ -9,6 +9,7 @@ using Avalonia.Threading;
 using Leptonica;
 using Tesseract.Managed.Reader.Document;
 using Tesseract.Managed.Reader.Import;
+using Tesseract.Managed.Reader.Remote;
 using Tesseract.Managed.Reader.Settings;
 using Tesseract.Managed.Reader.Views;
 
@@ -65,6 +66,8 @@ public partial class MainView
         }
         CancelDetection();
         BookSession book = book_!;
+        IRemoteOcr? server = Server;
+        bool best = settings_.UseBestModels;
         var cancel = new CancellationTokenSource();
         detectionCancel_ = cancel;
         detectionKey_ = key;
@@ -72,7 +75,7 @@ public partial class MainView
         detection_ = Task.Factory.StartNew(() =>
         {
             BackgroundThreads.SetPriority(ThreadPriority.BelowNormal);
-            return Detect(book, folder, candidates, cancel.Token);
+            return Detect(book, folder, candidates, server, best, cancel.Token);
         }, cancel.Token, TaskCreationOptions.LongRunning, TaskScheduler.Default);
         // A failure is seen by Recognize, which then detects again; nobody else waits for the task.
         detection_.ContinueWith(t => _ = t.Exception, TaskContinuationOptions.OnlyOnFaulted);
@@ -150,15 +153,24 @@ public partial class MainView
                 // The background detection failed or was cancelled: detect again below.
             }
         }
-        return await Task.Run(() => Detect(book, folder, candidates, token), token);
+        return await Task.Run(() => Detect(book, folder, candidates, Server, settings_.UseBestModels, token), token);
     }
 
+    // The pages sent to the server for the detection.
+    private const int ServerDetectionPages = 4;
+
     private static LanguageDetectionResult Detect(BookSession book, string folder, IReadOnlyList<string> candidates,
-                                                  CancellationToken token)
+                                                  IRemoteOcr? server, bool best, CancellationToken token)
     {
         int count = book.Items.Count;
         int first = count >= FrontMatterBookPages ? count / 10 : 0;
         var pages = new LazyPages(book.Source, first, Math.Min(DetectionPages, count - first));
+        if (server != null)
+        {
+            // On a background thread already: waiting for the answer here keeps one path for both cases.
+            var images = pages.Take(ServerDetectionPages).Select(RemoteOcrClient.Encode).ToList();
+            return server.DetectAsync(images, candidates, best, token).GetAwaiter().GetResult();
+        }
         return new LanguageDetector(folder).Detect(pages, candidates, token);
     }
 

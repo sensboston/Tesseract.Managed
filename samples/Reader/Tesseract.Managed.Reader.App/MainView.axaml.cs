@@ -18,6 +18,7 @@ using Avalonia.Threading;
 using Leptonica;
 using Tesseract.Managed.Reader.Document;
 using Tesseract.Managed.Reader.Import;
+using Tesseract.Managed.Reader.Remote;
 using Tesseract.Managed.Reader.Ocr;
 using Tesseract.Managed.Reader.Settings;
 using Tesseract.Managed.Reader.Views;
@@ -589,10 +590,41 @@ public partial class MainView : UserControl, IDialogHost
 
     // ---------------------------------------------------------------- languages and settings
 
+    // ---------------------------------------------------------------- the server (browser head)
+
+    // The pages sent to the server at the same time: one waits in its queue while another is recognized.
+    private const int ServerRequests = 3;
+
+    // The server to recognize on, or null to recognize here.
+    private IRemoteOcr? Server => settings_.UseServer ? App.RemoteOcr : null;
+
+    // The pages go to the server as greyscale JPEG; the recognized pages come back like the ones of the engines here.
+    private static Task RecognizeOnServerAsync(IRemoteOcr server, BookSession book, IReadOnlyList<int> pages,
+                                               IReadOnlyList<string> languages, bool best, bool withPdf,
+                                               Action<PageOutcome> onOutcome, CancellationToken token)
+    {
+        return Parallel.ForEachAsync(pages, new ParallelOptions { MaxDegreeOfParallelism = ServerRequests, CancellationToken = token },
+                                     async (index, ct) =>
+        {
+            var watch = Stopwatch.StartNew();
+            try
+            {
+                byte[] image = await Task.Run(() => RemoteOcrClient.Encode(book.Source.GetPage(index)), ct);
+                OcrPage page = await server.RecognizeAsync(image, languages, best, withPdf, ct);
+                onOutcome(new PageOutcome(index, page, null, watch.Elapsed));
+            }
+            catch (Exception e) when (e is not OperationCanceledException)
+            {
+                onOutcome(new PageOutcome(index, null, e.Message, watch.Elapsed));
+            }
+        });
+    }
+
     // The browser downloads the best models when they are chosen; the fast ones come with the page.
     private async Task PrepareModelsAsync()
     {
-        if (App.FetchModels != null && settings_.UseBestModels)
+        // The server has its own models.
+        if (App.FetchModels != null && settings_.UseBestModels && Server == null)
         {
             try
             {
@@ -885,37 +917,19 @@ public partial class MainView : UserControl, IDialogHost
                 return true;
             }
 
-            // 2. The model and the pool of engines.
-            status_.Text = $"Loading the models ({languages_})...";
-            string[] codes = languages_.Split('+');
-            var load = Stopwatch.StartNew();
-            OcrModel model = await Task.Run(() => OcrModel.Load(folder, codes), token);
-            Log($"models ({languages_}): {load.Elapsed.TotalSeconds:0.000} s");
-            // The searchable PDF of a page is about a megabyte, so it is asked for only when the PDF export needs it.
-            // The enhanced mode: pages above 300 ppi are read at 300, on a clean background.
-            var options = OcrOptions.Enhanced with { Outputs = withPdf ? OcrOutputs.Text | OcrOutputs.Pdf : OcrOutputs.Text };
-            using var pool = new OcrEnginePool(model, options, settings_.Threads);
-
-            // 3. The pages, many at the same time.
+            // 2. The engines: here, or on the server of the site (browser head).
             int done = 0;
             int total = todo.Count;
             pageErrors_ = 0;
             var pageTimes = new ConcurrentDictionary<int, TimeSpan>();
             var run = Stopwatch.StartNew();
-            status_.Text = $"Recognizing {total} pages on {pool.MaxDegreeOfParallelism} threads...";
-            // The progress of the engine comes for every percent of every page. The workers only write it down, and a timer
-            // moves the shades four times a second: drawing the window for each report would take time from the recognition.
-            var progress = new PageProgress(book.Items.Count);
-            shadeTimer = new DispatcherTimer(TimeSpan.FromMilliseconds(250), DispatcherPriority.Background,
-                                             (_, _) => MoveShades(book, progress));
-            shadeTimer.Start();
             // The pages of the run are dark until they are done (see ThumbnailShade).
             foreach (int index in todo)
             {
                 book.Items[index].Remaining = 1;
                 book.Items[index].Running = false;
             }
-            await Recognizer.RunAsync(book.Source, todo, pool, outcome =>
+            void OnOutcome(PageOutcome outcome)
             {
                 // The result is stored here, on the worker thread, not in the posted UI update: when the run is over the results
                 // must all be there, while the posted updates may still be in the queue of the UI thread.
@@ -931,9 +945,41 @@ public partial class MainView : UserControl, IDialogHost
                 }
                 int count = Interlocked.Increment(ref done);
                 Dispatcher.UIThread.Post(() => PageDone(book, outcome, count, total, clock.Elapsed));
-            }, token, progress.Report);
+            }
+
+            IRemoteOcr? remote = Server;
+            int threads;
+            if (remote != null)
+            {
+                threads = ServerRequests;
+                status_.Text = $"Recognizing {total} pages on the server...";
+                await RecognizeOnServerAsync(remote, book, todo, languages_.Split('+'), settings_.UseBestModels, withPdf, OnOutcome, token);
+            }
+            else
+            {
+                status_.Text = $"Loading the models ({languages_})...";
+                string[] codes = languages_.Split('+');
+                var load = Stopwatch.StartNew();
+                OcrModel model = await Task.Run(() => OcrModel.Load(folder, codes), token);
+                Log($"models ({languages_}): {load.Elapsed.TotalSeconds:0.000} s");
+                // The searchable PDF of a page is about a megabyte, so it is asked for only when the PDF export needs it.
+                // The enhanced mode: pages above 300 ppi are read at 300, on a clean background.
+                var options = OcrOptions.Enhanced with { Outputs = withPdf ? OcrOutputs.Text | OcrOutputs.Pdf : OcrOutputs.Text };
+                using var pool = new OcrEnginePool(model, options, settings_.Threads);
+                threads = pool.MaxDegreeOfParallelism;
+
+                // 3. The pages, many at the same time.
+                status_.Text = $"Recognizing {total} pages on {pool.MaxDegreeOfParallelism} threads...";
+                // The progress of the engine comes for every percent of every page. The workers only write it down, and a timer
+                // moves the shades four times a second: drawing the window for each report would take time from the recognition.
+                var progress = new PageProgress(book.Items.Count);
+                shadeTimer = new DispatcherTimer(TimeSpan.FromMilliseconds(250), DispatcherPriority.Background,
+                                                 (_, _) => MoveShades(book, progress));
+                shadeTimer.Start();
+                await Recognizer.RunAsync(book.Source, todo, pool, OnOutcome, token, progress.Report);
+            }
             status_.Text = $"Done: {total} pages in {clock.Elapsed.TotalSeconds:0.0} s.";
-            Log($"recognition: {run.Elapsed.TotalSeconds:0.000} s, {total} pages, {pool.MaxDegreeOfParallelism} threads");
+            Log($"recognition: {run.Elapsed.TotalSeconds:0.000} s, {total} pages, {threads} threads");
             foreach ((int index, TimeSpan time) in pageTimes.OrderBy(p => p.Key))
             {
                 Log($"page {index + 1}: {time.TotalSeconds:0.000} s");

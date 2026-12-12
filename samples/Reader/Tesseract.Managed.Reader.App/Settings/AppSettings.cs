@@ -54,6 +54,9 @@ public sealed class AppSettings
         }
     }
 
+    /// <summary>Recognize on the server of the site when there is one (browser head); false to recognize in the browser.</summary>
+    public bool UseServer { get; set; } = true;
+
     /// <summary>The folder of the last Open and Export dialogs.</summary>
     public string LastFolder { get; set; } = "";
 

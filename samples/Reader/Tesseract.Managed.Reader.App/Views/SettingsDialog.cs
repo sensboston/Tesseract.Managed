@@ -19,6 +19,15 @@ public sealed class SettingsDialog : Dialog
     private readonly RadioButton best_ = new() { Content = "Best models (slower, a little more accurate)", GroupName = "kind" };
     private readonly TextBlock kindNote_ = new() { Opacity = 0.7, TextWrapping = Avalonia.Media.TextWrapping.Wrap, MaxWidth = 480 };
     private readonly NumericUpDown threads_ = new() { Minimum = 0, Maximum = 256, Value = 0, FormatString = "0", Width = 140 };
+    private readonly CheckBox server_ = new()
+    {
+        Content = new TextBlock
+        {
+            Text = "Recognize on the server of this site (much faster; the page images are sent to it and not kept)",
+            TextWrapping = Avalonia.Media.TextWrapping.Wrap,
+            MaxWidth = 460,
+        },
+    };
     private readonly TextBlock found_ = new() { Opacity = 0.7, TextWrapping = Avalonia.Media.TextWrapping.Wrap, MaxWidth = 480 };
 
     public SettingsDialog(AppSettings settings)
@@ -28,6 +37,7 @@ public sealed class SettingsDialog : Dialog
         Width = 560;
 
         folder_.Text = settings.TessdataDir;
+        server_.IsChecked = settings.UseServer;
         (settings.UseBestModels ? best_ : fast_).IsChecked = true;
         threads_.Value = settings.Threads;
         folder_.TextChanged += (_, _) => Refresh();
@@ -78,6 +88,11 @@ public sealed class SettingsDialog : Dialog
                 },
             },
         };
+        if (App.RemoteOcr != null)
+        {
+            panel.Children.Insert(0, server_);
+            panel.Children.Insert(0, new TextBlock { Text = "Where to recognize", FontWeight = Avalonia.Media.FontWeight.SemiBold });
+        }
         // In the browser the models come from the site (fast with the page, best when chosen), so there is no folder to choose.
         if (!OperatingSystem.IsBrowser())
         {
@@ -127,6 +142,7 @@ public sealed class SettingsDialog : Dialog
     {
         settings_.TessdataDir = (folder_.Text ?? "").Trim();
         settings_.UseBestModels = best_.IsChecked == true;
+        settings_.UseServer = server_.IsChecked == true;
         settings_.Threads = (int)(threads_.Value ?? 0);
         settings_.Save();
         Close(true);

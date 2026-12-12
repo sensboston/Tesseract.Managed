@@ -23,6 +23,9 @@ public partial class App : Application
     /// </summary>
     public static Func<bool, Action<string>, System.Threading.Tasks.Task>? FetchModels { get; set; }
 
+    /// <summary>A server that can recognize instead of this machine (browser head, when its site has one); null otherwise.</summary>
+    public static Remote.IRemoteOcr? RemoteOcr { get; set; }
+
     /// <summary>Called on the UI thread once the view is the page (browser head).</summary>
     public static Action? ViewStarted { get; set; }
 

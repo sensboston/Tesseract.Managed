@@ -12,6 +12,7 @@ using Avalonia;
 using Avalonia.Browser;
 using Avalonia.Threading;
 using Leptonica;
+using Tesseract.Managed.Reader.Remote;
 using Tesseract.Managed.Reader.Settings;
 
 [assembly: SupportedOSPlatform("browser")]
@@ -36,6 +37,14 @@ internal static partial class Program
         Uri site = new(PageUrl());
         await FetchAsync(site, "fast", Report);
         App.FetchModels = (best, report) => FetchAsync(site, best ? "best" : "fast", report);
+
+        // The site may also have the recognition server (Tesseract.Managed.Reader.Server behind /api/): much faster than the
+        // browser. Without it, or when the user turns it off in Settings, the pages are recognized here.
+        var server = new RemoteOcrClient(site);
+        if (await server.IsAvailableAsync())
+        {
+            App.RemoteOcr = server;
+        }
 
         // ?open=<address of a file on the site>: opens it at start (a sample book, and the automatic check of the page).
         string? open = OpenParameter(site);

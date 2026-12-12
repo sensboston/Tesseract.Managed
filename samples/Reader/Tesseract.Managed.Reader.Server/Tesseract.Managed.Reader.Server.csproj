@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <!-- The recognition server of the Reader in the browser: the page images come from the page, the recognized pages go back
+       as JSON. Runs behind nginx on the site, at /api/. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <AssemblyName>tesseract-reader-server</AssemblyName>
+    <RootNamespace>Tesseract.Managed.Reader.Server</RootNamespace>
+    <IsPackable>false</IsPackable>
+    <ServerGarbageCollection>true</ServerGarbageCollection>
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
+    <InvariantGlobalization>true</InvariantGlobalization>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Tesseract.Managed.Reader.Document\Tesseract.Managed.Reader.Document.csproj" />
+    <ProjectReference Include="..\..\..\src\Tesseract.Managed\Tesseract.Managed.csproj" Condition="'$(ReaderFromPackages)' != 'true'" />
+    <PackageReference Include="Tesseract.Managed" Condition="'$(ReaderFromPackages)' == 'true'" />
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,34 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The Reader itself: the main view, the dialogs, the page sources (PDF, DjVu, images) and the settings. The heads are
+       small: Tesseract.Managed.Reader (desktop) and Tesseract.Managed.Reader.Browser (WebAssembly). -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>Tesseract.Managed.Reader</RootNamespace>
+    <IsPackable>false</IsPackable>
+    <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
+    <!-- The controls of the XAML files are looked up by name in the code behind. -->
+    <AvaloniaNameGeneratorIsEnabled>false</AvaloniaNameGeneratorIsEnabled>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <AvaloniaResource Include="Assets\icon.png" />
+    <AvaloniaResource Include="Assets\warmup.png" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Avalonia" />
+    <PackageReference Include="Avalonia.Themes.Fluent" />
+    <PackageReference Include="Avalonia.Fonts.Inter" />
+    <PackageReference Include="Leptonica.Managed" />
+    <PackageReference Include="OfficeIMO.DjVu" />
+    <PackageReference Include="PdfPig" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Tesseract.Managed.Reader.Document\Tesseract.Managed.Reader.Document.csproj" />
+    <ProjectReference Include="..\..\..\src\Tesseract.Managed\Tesseract.Managed.csproj" Condition="'$(ReaderFromPackages)' != 'true'" />
+    <PackageReference Include="Tesseract.Managed" Condition="'$(ReaderFromPackages)' == 'true'" />
+  </ItemGroup>
+
+</Project>

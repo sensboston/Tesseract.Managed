@@ -18,6 +18,8 @@
   </Folder>
   <Folder Name="/samples/Reader/">
     <Project Path="samples/Reader/Tesseract.Managed.Reader.Document/Tesseract.Managed.Reader.Document.csproj" />
+    <Project Path="samples/Reader/Tesseract.Managed.Reader.App/Tesseract.Managed.Reader.App.csproj" />
     <Project Path="samples/Reader/Tesseract.Managed.Reader/Tesseract.Managed.Reader.csproj" />
+    <Project Path="samples/Reader/Tesseract.Managed.Reader.Server/Tesseract.Managed.Reader.Server.csproj" />
   </Folder>
 </Solution>

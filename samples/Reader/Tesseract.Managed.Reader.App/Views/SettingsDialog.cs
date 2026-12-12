@@ -11,28 +11,33 @@ using Tesseract.Managed.Reader.Settings;
 namespace Tesseract.Managed.Reader.Views;
 
 /// <summary>The settings: where the models are, fast or best, and how many pages are recognized at the same time.</summary>
-public sealed class SettingsWindow : Window
+public sealed class SettingsDialog : Dialog
 {
     private readonly AppSettings settings_;
-    private readonly TextBox folder_ = new() { MinWidth = 380, PlaceholderText = "Folder with the .traineddata files" };
+    private readonly TextBox folder_ = new() { PlaceholderText = "Folder with the .traineddata files" };
     private readonly RadioButton fast_ = new() { Content = "Fast models (smaller, quicker)", GroupName = "kind" };
     private readonly RadioButton best_ = new() { Content = "Best models (slower, a little more accurate)", GroupName = "kind" };
     private readonly TextBlock kindNote_ = new() { Opacity = 0.7, TextWrapping = Avalonia.Media.TextWrapping.Wrap, MaxWidth = 480 };
     private readonly NumericUpDown threads_ = new() { Minimum = 0, Maximum = 256, Value = 0, FormatString = "0", Width = 140 };
+    private readonly CheckBox server_ = new()
+    {
+        Content = new TextBlock
+        {
+            Text = "Recognize on the server of this site (much faster; the page images are sent to it and not kept)",
+            TextWrapping = Avalonia.Media.TextWrapping.Wrap,
+            MaxWidth = 460,
+        },
+    };
     private readonly TextBlock found_ = new() { Opacity = 0.7, TextWrapping = Avalonia.Media.TextWrapping.Wrap, MaxWidth = 480 };
 
-    public SettingsWindow(AppSettings settings)
+    public SettingsDialog(AppSettings settings)
     {
         settings_ = settings;
         Title = "Settings";
         Width = 560;
-        SizeToContent = SizeToContent.Height;
-        CanResize = false;
-        CanMinimize = false;
-        CanMaximize = false;
-        WindowStartupLocation = WindowStartupLocation.CenterOwner;
 
         folder_.Text = settings.TessdataDir;
+        server_.IsChecked = settings.UseServer;
         (settings.UseBestModels ? best_ : fast_).IsChecked = true;
         threads_.Value = settings.Threads;
         folder_.TextChanged += (_, _) => Refresh();
@@ -40,7 +45,12 @@ public sealed class SettingsWindow : Window
         var browse = new Button { Content = "Browse..." };
         browse.Click += async (_, _) =>
         {
-            var folders = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions { Title = "Folder with the models" });
+            var storage = TopLevel.GetTopLevel(this)?.StorageProvider;
+            if (storage == null || !storage.CanPickFolder)
+            {
+                return;
+            }
+            var folders = await storage.OpenFolderPickerAsync(new FolderPickerOpenOptions { Title = "Folder with the models" });
             string? path = folders.Count > 0 ? folders[0].TryGetLocalPath() : null;
             if (path != null)
             {
@@ -52,15 +62,11 @@ public sealed class SettingsWindow : Window
         var cancel = new Button { Content = "Cancel", MinWidth = 80, IsCancel = true };
         cancel.Click += (_, _) => Close(false);
 
-        Content = new StackPanel
+        var panel = new StackPanel
         {
-            Margin = new Thickness(16),
             Spacing = 10,
             Children =
             {
-                new TextBlock { Text = "Models (tessdata folder)", FontWeight = Avalonia.Media.FontWeight.SemiBold },
-                new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { folder_, browse } },
-                found_,
                 new TextBlock { Text = "Kind of models", FontWeight = Avalonia.Media.FontWeight.SemiBold, Margin = new Thickness(0, 6, 0, 0) },
                 fast_,
                 best_,
@@ -82,17 +88,43 @@ public sealed class SettingsWindow : Window
                 },
             },
         };
+        if (App.RemoteOcr != null)
+        {
+            panel.Children.Insert(0, server_);
+            panel.Children.Insert(0, new TextBlock { Text = "Where to recognize", FontWeight = Avalonia.Media.FontWeight.SemiBold });
+        }
+        // In the browser the models come from the site (fast with the page, best when chosen), so there is no folder to choose.
+        if (!OperatingSystem.IsBrowser())
+        {
+            panel.Children.Insert(0, found_);
+            panel.Children.Insert(0, FolderRow(browse));
+            panel.Children.Insert(0, new TextBlock { Text = "Models (tessdata folder)", FontWeight = Avalonia.Media.FontWeight.SemiBold });
+        }
+        Content = panel;
         Refresh();
+    }
+
+    // The folder box takes the width that the Browse button leaves.
+    private DockPanel FolderRow(Button browse)
+    {
+        browse.Margin = new Thickness(8, 0, 0, 0);
+        DockPanel.SetDock(browse, Dock.Right);
+        return new DockPanel { Children = { browse, folder_ } };
     }
 
     private void Refresh()
     {
         string dir = folder_.Text ?? "";
-        bool both = ModelFolder.HasBothKinds(dir);
+        bool both = OperatingSystem.IsBrowser() || ModelFolder.HasBothKinds(dir);
         fast_.IsEnabled = both;
         best_.IsEnabled = both;
         kindNote_.Text = both ? "" : "The folder has one kind of models only, so this choice does not apply. To choose, put the " +
                                      "folders tessdata_fast and tessdata_best into it.";
+        if (OperatingSystem.IsBrowser())
+        {
+            kindNote_.Text = "The best models of your languages are downloaded once when you choose them (about 15 MB each).";
+            return;
+        }
         string? models = ModelFolder.Resolve(dir, best_.IsChecked == true);
         if (models == null)
         {
@@ -110,6 +142,7 @@ public sealed class SettingsWindow : Window
     {
         settings_.TessdataDir = (folder_.Text ?? "").Trim();
         settings_.UseBestModels = best_.IsChecked == true;
+        settings_.UseServer = server_.IsChecked == true;
         settings_.Threads = (int)(threads_.Value ?? 0);
         settings_.Save();
         Close(true);

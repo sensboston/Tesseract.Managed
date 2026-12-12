@@ -40,6 +40,16 @@ public sealed class AppSettings
     // The most combinations kept in RecentLanguages.
     private const int MaxRecent = 6;
 
+    /// <summary>
+    /// The languages Autoselect picks from: the ticked ones that are installed, or all installed when fewer than two are ticked
+    /// (with one there is nothing to choose: a Russian book would be read as English).
+    /// </summary>
+    public IReadOnlyList<string> AutoCandidates(IReadOnlyList<string> installed)
+    {
+        List<string> ticked = ExpectedLanguages.Where(installed.Contains).ToList();
+        return ticked.Count >= 2 ? ticked : installed;
+    }
+
     /// <summary>Uses the given languages as they are, and puts them first in <see cref="RecentLanguages"/>.</summary>
     public void ChooseManual(IReadOnlyList<string> codes)
     {
@@ -53,6 +63,12 @@ public sealed class AppSettings
             RecentLanguages.RemoveRange(MaxRecent, RecentLanguages.Count - MaxRecent);
         }
     }
+
+    /// <summary>Recognize on the server of the site when there is one (browser head); false to recognize in the browser.</summary>
+    public bool UseServer { get; set; } = true;
+
+    /// <summary>The width of the panel of the recognized text, in units of the window.</summary>
+    public double TextPanelWidth { get; set; } = 380;
 
     /// <summary>The folder of the last Open and Export dialogs.</summary>
     public string LastFolder { get; set; } = "";
@@ -71,6 +87,12 @@ public sealed class AppSettings
         }
     }
 
+    /// <summary>
+    /// Keeps the settings somewhere else than in a file: the browser has no file that lasts, so it sets this to its local
+    /// storage. Read gives the JSON text or null.
+    /// </summary>
+    public static (Func<string?> Read, Action<string> Write)? TextStore { get; set; }
+
     /// <summary>Reads the settings; a missing or damaged file gives the defaults. The folder next to the program is the default for the models.</summary>
     public static AppSettings Load(string? path = null)
     {
@@ -78,9 +100,10 @@ public sealed class AppSettings
         try
         {
             string file = path ?? FilePath;
-            if (File.Exists(file))
+            string? json = path == null && TextStore != null ? TextStore.Value.Read() : File.Exists(file) ? File.ReadAllText(file) : null;
+            if (json != null)
             {
-                settings = JsonSerializer.Deserialize(File.ReadAllText(file), SettingsJson.Default.AppSettings) ?? new AppSettings();
+                settings = JsonSerializer.Deserialize(json, SettingsJson.Default.AppSettings) ?? new AppSettings();
             }
         }
         catch (Exception e) when (e is IOException or JsonException or UnauthorizedAccessException)
@@ -108,9 +131,15 @@ public sealed class AppSettings
     {
         try
         {
+            string json = JsonSerializer.Serialize(this, SettingsJson.Default.AppSettings);
+            if (path == null && TextStore != null)
+            {
+                TextStore.Value.Write(json);
+                return;
+            }
             string file = path ?? FilePath;
             Directory.CreateDirectory(Path.GetDirectoryName(file)!);
-            File.WriteAllText(file, JsonSerializer.Serialize(this, SettingsJson.Default.AppSettings));
+            File.WriteAllText(file, json);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {

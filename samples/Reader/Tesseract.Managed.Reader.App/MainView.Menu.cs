@@ -13,15 +13,18 @@ using Tesseract.Managed.Reader.Views;
 namespace Tesseract.Managed.Reader;
 
 // The menu of the main window. It is a NativeMenu: macOS shows it in the menu bar of the system, Windows and Linux in the
-// window (the NativeMenuBar of MainWindow.axaml). The shortcuts use Cmd on macOS and Ctrl elsewhere. The menu bar of macOS
+// window (the NativeMenuBar of MainView.axaml). The shortcuts use Cmd on macOS and Ctrl elsewhere. The menu bar of macOS
 // handles the shortcuts itself; NativeMenuBar only shows them, so elsewhere each one is also a key binding of the window.
-public partial class MainWindow
+public partial class MainView
 {
     // The items that need an open book, or that are off while the book is recognized.
     private readonly List<(NativeMenuItem Item, bool Book, bool Idle)> conditional_ = new();
     private NativeMenuItem? recognizeItem_;
     private NativeMenuItem? cancelItem_;
     private NativeMenuItem? blocksItem_;
+
+    /// <summary>The menu; the window puts it on itself (macOS shows it in the menu bar of the system).</summary>
+    public NativeMenu? Menu { get; private set; }
 
     private static KeyModifiers Command => OperatingSystem.IsMacOS() ? KeyModifiers.Meta : KeyModifiers.Control;
 
@@ -44,11 +47,11 @@ public partial class MainWindow
             new NativeMenuItemSeparator(),
             export,
         };
-        if (!OperatingSystem.IsMacOS())
+        if (!OperatingSystem.IsMacOS() && !OperatingSystem.IsBrowser())
         {
-            // macOS has Quit in the application menu.
+            // macOS has Quit in the application menu; a page in the browser is closed with its tab.
             file.Add(new NativeMenuItemSeparator());
-            file.Add(Item("Exit", null, () => { Close(); return Task.CompletedTask; }));
+            file.Add(Item("Exit", null, () => { CloseHost(); return Task.CompletedTask; }));
         }
 
         recognizeItem_ = Item("Recognize All", new KeyGesture(Key.F5), () => RecognizeAllAsync(), book: true, idle: true);
@@ -102,7 +105,7 @@ public partial class MainWindow
             new NativeMenuItem("Tools") { Menu = tools },
             new NativeMenuItem("Help") { Menu = help },
         };
-        NativeMenu.SetMenu(this, menu);
+        Menu = menu;
     }
 
     // A menu item; book: needs an open book, idle: not while the book is recognized.
@@ -170,12 +173,12 @@ public partial class MainWindow
                       $"Tesseract.Managed {VersionOf(typeof(OcrEngine).Assembly)}\n" +
                       $"Leptonica.Managed {VersionOf(typeof(Leptonica.Pix).Assembly)}\n" +
                       $"{RuntimeInformation.FrameworkDescription}, {RuntimeInformation.OSDescription} {RuntimeInformation.ProcessArchitecture}";
-        using var icon = AssetLoader.Open(new Uri("avares://tesseract-reader/Assets/icon.png"));
-        await MessageWindow.Show(this, "About", text, new Bitmap(icon));
+        using var icon = AssetLoader.Open(new Uri("avares://Tesseract.Managed.Reader.App/Assets/icon.png"));
+        await MessageDialog.Show(this, "About", text, new Bitmap(icon));
     }
 
     private void OpenUrl(string url)
     {
-        _ = Launcher.LaunchUriAsync(new Uri(url));
+        _ = Host.Launcher.LaunchUriAsync(new Uri(url));
     }
 }

@@ -17,6 +17,7 @@ internal static class Program
     public static int Main(string[] args)
     {
         App.Options = StartupOptions.Parse(args);
+        App.CreateMainWindow = options => new MainWindow(options);
         int code = BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
         return code != 0 ? code : App.ExitCode;
     }

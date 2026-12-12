@@ -102,10 +102,10 @@ public sealed class PageImages : IDisposable
                 {
                     continue;
                 }
-                Thread.CurrentThread.Priority = index == wanted ? ThreadPriority.AboveNormal : ThreadPriority.BelowNormal;
+                BackgroundThreads.SetPriority(index == wanted ? ThreadPriority.AboveNormal : ThreadPriority.BelowNormal);
                 Load(index, index == wanted);
             }
-            Thread.CurrentThread.Priority = ThreadPriority.Normal;
+            BackgroundThreads.SetPriority(ThreadPriority.Normal);
         }
     }
 

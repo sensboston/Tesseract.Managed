@@ -151,7 +151,8 @@ public static class ExternalTool
     public static string? Find(string name)
     {
         string? path = Environment.GetEnvironmentVariable("PATH");
-        if (path == null)
+        // A page in the browser cannot start programs.
+        if (path == null || OperatingSystem.IsBrowser())
         {
             return null;
         }

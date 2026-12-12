@@ -1,3 +1,5 @@
+using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using Avalonia;
@@ -21,27 +23,44 @@ public sealed class PageContentView : ScrollViewer
 {
     private readonly StackPanel blocks_ = new() { Spacing = 8, Margin = new Thickness(2, 2, 10, 2) };
 
+    // The pictures and their share of the width of the text column on the page: a picture as wide as a quarter of the column
+    // is a quarter of the panel wide, whatever the resolution of the scan.
+    private readonly List<(Image Image, double Share)> pictures_ = new();
+
     public PageContentView()
     {
         HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled;
         Content = blocks_;
+        SizeChanged += (_, _) => SizePictures();
+    }
+
+    private void SizePictures()
+    {
+        double width = Math.Max(0, Bounds.Width - blocks_.Margin.Left - blocks_.Margin.Right - 4);
+        foreach ((Image image, double share) in pictures_)
+        {
+            image.Width = Math.Max(16, share * width);
+        }
     }
 
     /// <summary>Shows a page; null shows nothing.</summary>
     public void Show(Page? page)
     {
         blocks_.Children.Clear();
+        pictures_.Clear();
         ScrollToHome();
         if (page == null)
         {
             return;
         }
+        // The width of the text column: the widest paragraph (the page itself if it has none).
+        double column = page.Blocks.OfType<Paragraph>().Select(p => (double)p.Bounds.Width).DefaultIfEmpty(page.Width).Max();
         foreach (Block block in page.Blocks)
         {
             Control? control = block switch
             {
                 Paragraph paragraph => ParagraphOf(paragraph),
-                Picture picture => PictureOf(picture),
+                Picture picture => PictureOf(picture, Math.Min(1, picture.Bounds.Width / Math.Max(1, column))),
                 Table table => TableOf(table),
                 _ => null,
             };
@@ -50,6 +69,7 @@ public sealed class PageContentView : ScrollViewer
                 blocks_.Children.Add(control);
             }
         }
+        SizePictures();
     }
 
     private static Control ParagraphOf(Paragraph paragraph)
@@ -86,16 +106,15 @@ public sealed class PageContentView : ScrollViewer
         return text;
     }
 
-    private static Control PictureOf(Picture picture)
+    private Control PictureOf(Picture picture, double share)
     {
         var image = new Image
         {
             Source = new Bitmap(new MemoryStream(picture.Png)),
             Stretch = Stretch.Uniform,
-            // Not larger than the scan has it, and never wider than the panel.
-            MaxWidth = picture.PixelWidth,
             HorizontalAlignment = HorizontalAlignment.Center,
         };
+        pictures_.Add((image, share));
         if (string.IsNullOrWhiteSpace(picture.Caption))
         {
             return image;

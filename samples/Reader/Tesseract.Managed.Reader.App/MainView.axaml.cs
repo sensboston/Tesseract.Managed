@@ -58,6 +58,8 @@ public partial class MainView : UserControl, IDialogHost
 
     // Counts the requests to show a result, so that a slow one does not overwrite the page that is shown now.
     private int resultRequest_;
+    private int contentIndex_ = -1;
+    private OcrPage? contentPage_;
     private readonly TextBlock status_, pageInfo_, hint_, languageText_;
     private readonly ProgressBar progress_;
     private readonly ListBox thumbs_;
@@ -595,9 +597,17 @@ public partial class MainView : UserControl, IDialogHost
         }
     }
 
-    // The page as the book builder sees it, made in the background: the pictures are cut out of the page image.
+    // The page as the book builder sees it. The text comes at once; the pictures are cut out of the page image, which takes a
+    // moment for a big scan, so a page with pictures gets them in the background.
     private async void ShowContent(int index, OcrPage? page)
     {
+        // The same page again (the page image came after the thumbnail): nothing to do.
+        if (index == contentIndex_ && ReferenceEquals(page, contentPage_))
+        {
+            return;
+        }
+        contentIndex_ = index;
+        contentPage_ = page;
         int request = ++resultRequest_;
         BookSession? book = book_;
         if (page == null || book == null)
@@ -607,6 +617,11 @@ public partial class MainView : UserControl, IDialogHost
         }
         try
         {
+            pageContent_.Show(BookBuilder.BuildPage(index, new BuilderPage(page, () => null)));
+            if (!page.Blocks.Any(b => BlockOverlay.KindOf(b.Type) == BlockOverlay.Kind.Picture))
+            {
+                return;
+            }
             Document.Page view = await Task.Run(() => BookBuilder.BuildPage(index, new BuilderPage(page, () => book.Source.GetPage(index))));
             if (request == resultRequest_)
             {

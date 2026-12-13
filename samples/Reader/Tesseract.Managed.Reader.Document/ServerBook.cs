@@ -56,6 +56,38 @@ public sealed class ServerRecognition
     public List<int>? Pages { get; set; }
 }
 
+/// <summary>An export of a book that the server makes.</summary>
+public sealed class ServerExport
+{
+    /// <summary>The format.</summary>
+    public ExportFormat Format { get; set; }
+
+    /// <summary>The title of the book.</summary>
+    public string Title { get; set; } = "";
+
+    /// <summary>True to use the title found in the pages instead of <see cref="Title"/> when there is one.</summary>
+    public bool PreferFoundTitle { get; set; }
+}
+
+/// <summary>How far the export of a book on the server is.</summary>
+public sealed class ServerExportState
+{
+    /// <summary>The pages built so far.</summary>
+    public int Done { get; set; }
+
+    /// <summary>The pages of the book.</summary>
+    public int Total { get; set; }
+
+    /// <summary>True when the file is ready (GET /api/books/ID/export/file).</summary>
+    public bool Ready { get; set; }
+
+    /// <summary>Why the export failed, or null.</summary>
+    public string? Error { get; set; }
+
+    /// <summary>The title of the book that was exported.</summary>
+    public string Title { get; set; } = "";
+}
+
 /// <summary>How much of the file of a book has come to the server.</summary>
 public sealed class ServerUpload
 {

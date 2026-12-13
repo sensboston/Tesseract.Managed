@@ -325,6 +325,99 @@ internal sealed class BookStore
         return "{" + string.Join(",", parts) + "}";
     }
 
+    // ---------------------------------------------------------------- export
+
+    // The exports in work or done, by book: one at a time per book.
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, ServerExportState> exports_ = new();
+
+    /// <summary>
+    /// Starts the export of a book whose pages are all recognized: the book is built here, with the pictures cut from the
+    /// file, into books/ID/export. Returns null when the server does not have the book.
+    /// </summary>
+    public ServerExportState? StartExport(string id, ServerExport request)
+    {
+        Meta? meta;
+        ServerBook? book;
+        lock (lock_)
+        {
+            meta = LoadMeta(id);
+            book = meta == null ? null : Status(id, meta);
+        }
+        if (meta == null || book == null)
+        {
+            return null;
+        }
+        if (book.Running || book.Done.Count < meta.Pages)
+        {
+            throw new ArgumentException($"{meta.Pages - book.Done.Count} pages are not recognized yet.");
+        }
+        if (exports_.TryGetValue(id, out ServerExportState? current) && !current.Ready && current.Error == null)
+        {
+            return current;
+        }
+        var state = new ServerExportState { Total = meta.Pages };
+        exports_[id] = state;
+        string file = BookPath(id, meta);
+        string languages = meta.Languages;
+        _ = service_.InSlotAsync(() =>
+        {
+            try
+            {
+                // One open file per thread of the builder: a source reads one page at a time, and reading the page images
+                // (for the pictures) is most of the work.
+                var sources = new System.Collections.Concurrent.ConcurrentBag<IPageSource>();
+                using var source = new ThreadLocal<IPageSource>(() =>
+                {
+                    IPageSource opened = PageSources.Open(new[] { file });
+                    sources.Add(opened);
+                    return opened;
+                });
+                var pages = new List<BuilderPage>();
+                for (int i = 0; i < meta.Pages; i++)
+                {
+                    int index = i;
+                    OcrPage page = JsonSerializer.Deserialize<OcrPage>(File.ReadAllText(PagePath(id, index)), json_)!;
+                    pages.Add(new BuilderPage(page, () => source.Value!.GetPage(index)));
+                }
+                using var close = new Closer(sources);
+                var options = new BuilderOptions { FallbackTitle = request.Title, Languages = languages.Split('+') };
+                Book built = BookBuilder.Build(pages, options, (done, _) => state.Done = done);
+                built = built with { Title = request.PreferFoundTitle ? built.Title : request.Title };
+                Directory.CreateDirectory(Path.Combine(Folder(id), "export"));
+                BookExporter.Save(built, request.Format, ExportPath(id));
+                state.Title = built.Title;
+                state.Ready = true;
+            }
+            catch (Exception e) when (e is not OutOfMemoryException)
+            {
+                state.Error = e.Message;
+            }
+            return true;
+        });
+        return state;
+    }
+
+    /// <summary>The state of the export of a book, or null when there is none.</summary>
+    public ServerExportState? ExportState(string id) => exports_.TryGetValue(id, out ServerExportState? state) ? state : null;
+
+    /// <summary>The file of the last export of a book, or null.</summary>
+    public string? ExportFile(string id) =>
+        exports_.TryGetValue(id, out ServerExportState? state) && state.Ready && File.Exists(ExportPath(id)) ? ExportPath(id) : null;
+
+    private string ExportPath(string id) => Path.Combine(Folder(id), "export", "book");
+
+    // Closes the files that the threads of an export opened.
+    private sealed class Closer(System.Collections.Concurrent.ConcurrentBag<IPageSource> sources) : IDisposable
+    {
+        public void Dispose()
+        {
+            foreach (IPageSource source in sources)
+            {
+                source.Dispose();
+            }
+        }
+    }
+
     // ---------------------------------------------------------------- the queue
 
     // Under the lock. Queues the asked pages, or all that are not done (and not failed), unless they are queued or running already.

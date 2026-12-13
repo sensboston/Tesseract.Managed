@@ -62,8 +62,10 @@ public static class BookBuilder
     /// <summary>Builds the book from all pages: the page-level view and the reflowed sections.</summary>
     /// <param name="pages">The pages in the order of the book.</param>
     /// <param name="options">The options; null for the defaults.</param>
+    /// <param name="progress">Gets the number of pages analyzed and the number of pages after each page, from any thread; may be
+    /// null.</param>
     /// <returns>The book.</returns>
-    public static Book Build(IReadOnlyList<BuilderPage> pages, BuilderOptions? options = null)
+    public static Book Build(IReadOnlyList<BuilderPage> pages, BuilderOptions? options = null, Action<int, int>? progress = null)
     {
         ArgumentNullException.ThrowIfNull(pages);
         BuilderOptions opts = options ?? new BuilderOptions();
@@ -72,11 +74,15 @@ public static class BookBuilder
             opts = opts with { Title = TitleFinder.Find(pages.Select(p => p.Ocr).ToList()) };
         }
         double reference = PageAnalyzer.ReferenceInches(pages.Select(p => p.Ocr));
-        var views = new List<Page>(pages.Count);
-        for (int i = 0; i < pages.Count; i++)
+        // The pages are analyzed on their own, so on all processors (the page images are read by the sources, which lock
+        // what they need). In the browser this is one page after the other.
+        var views = new Page[pages.Count];
+        int done = 0;
+        System.Threading.Tasks.Parallel.For(0, pages.Count, i =>
         {
-            views.Add(PageAnalyzer.Analyze(i, pages[i], opts, reference));
-        }
+            views[i] = PageAnalyzer.Analyze(i, pages[i], opts, reference);
+            progress?.Invoke(System.Threading.Interlocked.Increment(ref done), pages.Count);
+        });
         return Reflow.Build(views, opts);
     }
 

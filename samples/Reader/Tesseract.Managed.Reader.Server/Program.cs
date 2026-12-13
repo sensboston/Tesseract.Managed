@@ -16,6 +16,9 @@
 //   POST /api/books/ID/recognize             body: the ServerRecognition; answer: the ServerBook
 //   POST /api/books/ID/stop                  answer: the ServerBook
 //   GET  /api/books/ID/pages?list=0,1,2      answer: {"0": OcrPage, ...} for the recognized ones among them (50 at most)
+//   POST /api/books/ID/export                body: the ServerExport (format, title); answer: the ServerExportState
+//   GET  /api/books/ID/export                answer: the ServerExportState (pages built so far, ready, error)
+//   GET  /api/books/ID/export/file           the exported file
 // The books are kept in a folder ("Books" in the configuration, --Books DIR) that the web server does not serve, and no page
 // links to them: only who has the file can ask for its book.
 //
@@ -151,6 +154,24 @@ app.MapPost("/api/books/{id}/recognize", async (HttpContext context, string id, 
 
 app.MapPost("/api/books/{id}/stop", (string id) =>
     BookStore.IsId(id) && store.Stop(id) is { } book ? Results.Ok(book) : Results.NotFound());
+
+app.MapPost("/api/books/{id}/export", (string id, ServerExport request) =>
+{
+    try
+    {
+        return BookStore.IsId(id) && store.StartExport(id, request) is { } state ? Results.Ok(state) : Results.NotFound();
+    }
+    catch (ArgumentException e)
+    {
+        return Results.BadRequest(new { error = e.Message });
+    }
+});
+
+app.MapGet("/api/books/{id}/export", (string id) =>
+    BookStore.IsId(id) && store.ExportState(id) is { } state ? Results.Ok(state) : Results.NotFound());
+
+app.MapGet("/api/books/{id}/export/file", (string id) =>
+    BookStore.IsId(id) && store.ExportFile(id) is { } file ? Results.File(file, "application/octet-stream") : Results.NotFound());
 
 app.MapGet("/api/books/{id}/pages", (string id, string list) =>
 {

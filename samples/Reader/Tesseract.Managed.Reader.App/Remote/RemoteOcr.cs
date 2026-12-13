@@ -33,8 +33,11 @@ public interface IRemoteOcr
     /// <summary>The book with this SHA-256, or null when the server does not have it.</summary>
     Task<ServerBook?> GetBookAsync(string id, CancellationToken token);
 
-    /// <summary>Sends the file of a book; the server checks it against the SHA-256.</summary>
-    Task<ServerBook> AddBookAsync(string id, string path, CancellationToken token);
+    /// <summary>
+    /// Sends the file of a book in parts, from where an earlier upload stopped; the server checks it against the SHA-256.
+    /// <paramref name="progress"/> gets the bytes sent and the size of the file after each part.
+    /// </summary>
+    Task<ServerBook> AddBookAsync(string id, string path, Action<long, long>? progress, CancellationToken token);
 
     /// <summary>Starts or extends the recognition of a book.</summary>
     Task<ServerBook> RecognizeBookAsync(string id, ServerRecognition request, CancellationToken token);
@@ -126,15 +129,50 @@ public sealed class RemoteOcrClient : IRemoteOcr
         return await response.Content.ReadFromJsonAsync(RemoteJson.Default.ServerBook, token);
     }
 
-    public async Task<ServerBook> AddBookAsync(string id, string path, CancellationToken token)
+    public async Task<ServerBook> AddBookAsync(string id, string path, Action<long, long>? progress, CancellationToken token)
     {
+        // Parts of 4 MB: the page can tell how far the upload is (a browser does not report the progress of one request),
+        // and a broken upload goes on from the last part.
+        const int PartSize = 4 * 1024 * 1024;
         await using FileStream file = File.OpenRead(path);
-        using var content = new StreamContent(file);
-        content.Headers.ContentType = new MediaTypeHeaderValue("application/octet-stream");
-        using HttpResponseMessage response =
-            await http_.PutAsync($"api/books/{id}?name={Uri.EscapeDataString(Path.GetFileName(path))}", content, token);
-        await ThrowIfFailedAsync(response, token);
-        return await response.Content.ReadFromJsonAsync(RemoteJson.Default.ServerBook, token)
+        long sent = (await http_.GetFromJsonAsync($"api/books/{id}/upload", RemoteJson.Default.ServerUpload, token))?.Length ?? 0;
+        if (sent > file.Length)
+        {
+            sent = 0;
+        }
+        var buffer = new byte[PartSize];
+        int failures = 0;
+        while (sent < file.Length)
+        {
+            progress?.Invoke(sent, file.Length);
+            file.Position = sent;
+            int count = await file.ReadAtLeastAsync(buffer, (int)Math.Min(PartSize, file.Length - sent), false, token);
+            try
+            {
+                using var content = new ByteArrayContent(buffer, 0, count);
+                content.Headers.ContentType = new MediaTypeHeaderValue("application/octet-stream");
+                using HttpResponseMessage response = await http_.PutAsync($"api/books/{id}/upload?offset={sent}", content, token);
+                if (response.StatusCode == HttpStatusCode.Conflict)
+                {
+                    // The server has another length (two pages sent the same file): go on from there.
+                    sent = (await http_.GetFromJsonAsync($"api/books/{id}/upload", RemoteJson.Default.ServerUpload, token))?.Length ?? 0;
+                    continue;
+                }
+                await ThrowIfFailedAsync(response, token);
+                sent = (await response.Content.ReadFromJsonAsync(RemoteJson.Default.ServerUpload, token))?.Length ?? 0;
+                failures = 0;
+            }
+            catch (HttpRequestException) when (++failures < 5)
+            {
+                // A phone may lose the network for a moment.
+                await Task.Delay(TimeSpan.FromSeconds(3 * failures), token);
+            }
+        }
+        progress?.Invoke(sent, file.Length);
+        using HttpResponseMessage done =
+            await http_.PostAsync($"api/books/{id}/upload/done?name={Uri.EscapeDataString(Path.GetFileName(path))}", null, token);
+        await ThrowIfFailedAsync(done, token);
+        return await done.Content.ReadFromJsonAsync(RemoteJson.Default.ServerBook, token)
                ?? throw new HttpRequestException("The server sent no book.");
     }
 
@@ -211,6 +249,7 @@ public sealed class RemoteOcrClient : IRemoteOcr
 [JsonSerializable(typeof(LanguageDetectionResult))]
 [JsonSerializable(typeof(ServerBook))]
 [JsonSerializable(typeof(ServerRecognition))]
+[JsonSerializable(typeof(ServerUpload))]
 [JsonSerializable(typeof(Dictionary<int, OcrPage>))]
 public sealed partial class RemoteJson : JsonSerializerContext
 {

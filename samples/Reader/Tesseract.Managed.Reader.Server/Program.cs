@@ -10,7 +10,9 @@
 // The books (see BookStore): the page sends the whole file once, and the server recognizes it to the end, also when the page
 // is closed. The id of a book is the SHA-256 of the file, so opening the same file again finds it.
 //   GET  /api/books/ID                       answer: the ServerBook, or 404
-//   PUT  /api/books/ID?name=book.pdf         body: the file (100 MB at most); answer: the ServerBook
+//   GET  /api/books/ID/upload                answer: {"length": the bytes of the file that have come}
+//   PUT  /api/books/ID/upload?offset=N       body: the next part of the file (a few MB; 200 MB in all at most)
+//   POST /api/books/ID/upload/done?name=book.pdf   the file is all there; answer: the ServerBook
 //   POST /api/books/ID/recognize             body: the ServerRecognition; answer: the ServerBook
 //   POST /api/books/ID/stop                  answer: the ServerBook
 //   GET  /api/books/ID/pages?list=0,1,2      answer: {"0": OcrPage, ...} for the recognized ones among them (50 at most)
@@ -33,7 +35,6 @@ using Leptonica;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
-using Microsoft.AspNetCore.Http.Features;
 using Microsoft.AspNetCore.Http.Json;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Configuration;
@@ -97,19 +98,34 @@ app.MapPost("/api/detect", async (HttpRequest request, string candidates, int? b
 app.MapGet("/api/books/{id}", (string id) =>
     BookStore.IsId(id) && store.Get(id) is { } book ? Results.Ok(book) : Results.NotFound());
 
-app.MapPut("/api/books/{id}", async (HttpContext context, string id, string name, CancellationToken token) =>
+app.MapGet("/api/books/{id}/upload", (string id) =>
+    BookStore.IsId(id) ? Results.Ok(new ServerUpload { Length = store.Uploaded(id) }) : Results.NotFound());
+
+app.MapPut("/api/books/{id}/upload", async (HttpContext context, string id, long offset, CancellationToken token) =>
 {
     if (!BookStore.IsId(id))
     {
         return Results.NotFound();
     }
-    if (context.Features.Get<IHttpMaxRequestBodySizeFeature>() is { IsReadOnly: false } limit)
+    try
     {
-        limit.MaxRequestBodySize = BookStore.MaxFileSize;
+        return Results.Ok(new ServerUpload { Length = await store.AppendAsync(id, offset, context.Request.Body, token) });
+    }
+    catch (ArgumentException e)
+    {
+        return Results.Json(new { error = e.Message, length = store.Uploaded(id) }, statusCode: StatusCodes.Status409Conflict);
+    }
+});
+
+app.MapPost("/api/books/{id}/upload/done", (string id, string name) =>
+{
+    if (!BookStore.IsId(id))
+    {
+        return Results.NotFound();
     }
     try
     {
-        return Results.Ok(await store.AddAsync(id, name, context.Request.Body, token));
+        return Results.Ok(store.Finish(id, name));
     }
     catch (ArgumentException e)
     {
@@ -117,11 +133,11 @@ app.MapPut("/api/books/{id}", async (HttpContext context, string id, string name
     }
 });
 
-app.MapPost("/api/books/{id}/recognize", (HttpContext context, string id, ServerRecognition request) =>
+app.MapPost("/api/books/{id}/recognize", async (HttpContext context, string id, ServerRecognition request) =>
 {
     try
     {
-        return BookStore.IsId(id) && store.Recognize(id, request, Owner(context)) is { } book ? Results.Ok(book) : Results.NotFound();
+        return BookStore.IsId(id) && await store.RecognizeAsync(id, request, Owner(context)) is { } book ? Results.Ok(book) : Results.NotFound();
     }
     catch (ArgumentException e)
     {
@@ -241,14 +257,33 @@ internal sealed class RecognitionService(string models, int workers, int maxWait
         }
     }
 
-    /// <summary>Throws <see cref="ArgumentException"/> unless the languages are installed (three at most).</summary>
-    public void CheckLanguages(string languages) => Check(languages);
+    /// <summary>Throws <see cref="ArgumentException"/> unless the languages are installed (three at most, or max).</summary>
+    public void CheckLanguages(string languages, int max = 3) => Check(languages, max);
 
     public LanguageDetectionResult Detect(IReadOnlyList<byte[]> images, string candidates, bool best)
     {
-        string folder = Folder(best);
         var pages = images.Select(i => Pix.ReadMem(i)).ToList();
-        return new LanguageDetector(folder).Detect(pages, candidates.Split('+', StringSplitOptions.RemoveEmptyEntries));
+        return Detect(pages, candidates.Split('+', StringSplitOptions.RemoveEmptyEntries), best);
+    }
+
+    /// <summary>Detects the languages of the pages among the candidates.</summary>
+    public LanguageDetectionResult Detect(IReadOnlyList<Pix> pages, IReadOnlyCollection<string> candidates, bool best)
+    {
+        return new LanguageDetector(Folder(best)).Detect(pages, candidates);
+    }
+
+    /// <summary>Runs a job in one of the slots (waiting as long as it takes), on the thread pool.</summary>
+    public async Task<T> InSlotAsync<T>(Func<T> job)
+    {
+        await slots_.WaitAsync();
+        try
+        {
+            return await Task.Run(job);
+        }
+        finally
+        {
+            slots_.Release();
+        }
     }
 
     private OcrModel Model(string languages, bool best)
@@ -265,10 +300,10 @@ internal sealed class RecognitionService(string models, int workers, int maxWait
     }
 
     // Only installed languages, at most three: the languages come from the query string of anybody.
-    private string Check(string languages)
+    private string Check(string languages, int max = 3)
     {
         string[] codes = languages.Split('+', StringSplitOptions.RemoveEmptyEntries);
-        if (codes.Length == 0 || codes.Length > 3 ||
+        if (codes.Length == 0 || codes.Length > max ||
             codes.Any(c => c.Any(ch => !char.IsAsciiLetterLower(ch) && ch != '_') || !File.Exists(Path.Combine(Folder(false), c + ".traineddata"))))
         {
             throw new ArgumentException("Unknown languages: " + languages);

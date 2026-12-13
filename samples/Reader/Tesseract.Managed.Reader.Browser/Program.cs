@@ -40,6 +40,7 @@ internal static partial class Program
         // The pages are recognized by the server of the site (Tesseract.Managed.Reader.Server behind /api/). .NET in the page
         // has one thread: a page recognized here would keep the views from the clicks for many seconds.
         App.KeepAwake = KeepAwake;
+        App.HashFile = async path => await Sha256(new ArraySegment<byte>(await File.ReadAllBytesAsync(path)));
         var server = new RemoteOcrClient(site);
         if (await server.IsAvailableAsync())
         {
@@ -112,6 +113,10 @@ internal static partial class Program
 
     [JSImport("globalThis.readerPageUrl")]
     private static partial string PageUrl();
+
+    // The bytes are only valid during the call: the script copies them before it waits for the digest.
+    [JSImport("globalThis.readerSha256")]
+    private static partial Task<string> Sha256([JSMarshalAs<JSType.MemoryView>] ArraySegment<byte> data);
 
     [JSImport("globalThis.readerKeepAwake")]
     private static partial void KeepAwake(bool on);

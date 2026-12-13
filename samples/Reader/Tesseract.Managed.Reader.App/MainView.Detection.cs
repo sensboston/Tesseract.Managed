@@ -1,5 +1,4 @@
 using System;
-using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
@@ -19,13 +18,6 @@ namespace Tesseract.Managed.Reader;
 // change), so that Recognize finds it ready instead of making the user wait for it. It also warms up the engine.
 public partial class MainView
 {
-    // The most pages the detection may read before it has the samples it needs.
-    private const int DetectionPages = 8;
-
-    // A book of at least this many pages is sampled after its first tenth: the cover, the library stamps and the title
-    // pages have too little text, and it is often in another language than the book.
-    private const int FrontMatterBookPages = 20;
-
     private Task<LanguageDetectionResult>? detection_;
     private string detectionKey_ = "";
     private CancellationTokenSource? detectionCancel_;
@@ -35,7 +27,8 @@ public partial class MainView
     private (string Key, string Folder, IReadOnlyList<string> Candidates)? DetectionInput()
     {
         string? folder = settings_.ResolveModelFolder();
-        if (book_ == null || folder == null || !settings_.AutoLanguage)
+        // A book that goes to the server of the site is detected there, from its file: the browser reads no pages for it.
+        if (book_ == null || folder == null || !settings_.AutoLanguage || book_.ServerId != null)
         {
             return null;
         }
@@ -165,9 +158,7 @@ public partial class MainView
     private static async Task<LanguageDetectionResult> DetectAsync(BookSession book, string folder, IReadOnlyList<string> candidates,
                                                                    IRemoteOcr? server, bool best, CancellationToken token)
     {
-        int count = book.Items.Count;
-        int first = count >= FrontMatterBookPages ? count / 10 : 0;
-        var pages = new LazyPages(book.Source, first, Math.Min(DetectionPages, count - first));
+        var pages = new SamplePages(book.Source);
         if (server != null)
         {
             var images = pages.Take(ServerDetectionPages).Select(RemoteOcrClient.Encode).ToList();
@@ -176,33 +167,4 @@ public partial class MainView
         return new LanguageDetector(folder).Detect(pages, candidates, token);
     }
 
-    // Pages of the book from the given one on, read only when the detection gets to them: it usually needs two of them.
-    private sealed class LazyPages(IPageSource source, int first, int count) : IReadOnlyList<Pix>
-    {
-        public int Count => count;
-
-        public Pix this[int index] => source.GetPage(first + index);
-
-        public IEnumerator<Pix> GetEnumerator()
-        {
-            for (int i = 0; i < count; i++)
-            {
-                Pix? page = null;
-                try
-                {
-                    page = source.GetPage(first + i);
-                }
-                catch (ImportException)
-                {
-                    // A page without an image is not a sample.
-                }
-                if (page != null)
-                {
-                    yield return page;
-                }
-            }
-        }
-
-        IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
-    }
 }

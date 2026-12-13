@@ -23,6 +23,12 @@ async function requestWakeLock() {
     wakeLock = null;
   }
 }
+// The SHA-256 of a file of a book (its id on the server of the site), by the crypto of the browser.
+globalThis.readerSha256 = async (view) => {
+  const bytes = view.slice();
+  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
+  return Array.from(digest, b => b.toString(16).padStart(2, '0')).join('');
+};
 globalThis.readerKeepAwake = (on) => {
   keepAwake = on;
   if (on) {

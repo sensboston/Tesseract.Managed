@@ -7,8 +7,9 @@ using Avalonia.Media;
 namespace Tesseract.Managed.Reader.Views;
 
 /// <summary>
-/// Zoom with the mouse wheel and pan by dragging, applied to one control (the page with its overlay). Double click shows
-/// the whole page again. The idea is the one of the Explorer sample of Leptonica.Managed.
+/// Zoom with the mouse wheel and pan a zoomed page by dragging, applied to one control (the page with its overlay); a drag
+/// across the whole page turns it. Double click shows the whole page again. The idea is the one of the Explorer sample of
+/// Leptonica.Managed.
 /// </summary>
 public sealed class ZoomPan
 {
@@ -70,7 +71,8 @@ public sealed class ZoomPan
                 Pinch(e.Pointer.Id, e.GetPosition(surface));
                 return;
             }
-            if (dragStart_ is Point start)
+            // The whole page does not move: a drag across it turns the page (Swiped). A zoomed page is dragged around.
+            if (dragStart_ is Point start && scale_ > 1)
             {
                 offset_ = dragOffset_ + (e.GetPosition(surface) - start);
                 Apply();

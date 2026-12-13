@@ -10,13 +10,16 @@ POST /api/ocr?lang=rus+eng&best=1&pdf=0          body: the page image (JPEG, PNG
 POST /api/detect?candidates=eng+rus+spa&best=1   form: a few page images as "pages"
 ```
 
-Books: a page that opened one file (PDF, DjVu, an image) sends the whole file once, and the server reads and recognizes
-its pages to the end, also when the page is closed. The id of a book is the SHA-256 of the file, so opening the same file
+Books: a page that opened one file (PDF, DjVu, an image) sends the whole file once (in parts, so that the page shows the
+progress and a broken upload goes on where it stopped), and the server reads and recognizes its pages to the end, also
+when the page is closed. The id of a book is the SHA-256 of the file, so opening the same file
 again finds the book with its recognized pages; there are no links or accounts.
 
 ```
 GET  /api/books/ID                   the book (ServerBook), or 404
-PUT  /api/books/ID?name=book.pdf     body: the file, 100 MB at most; the server checks it against ID
+GET  /api/books/ID/upload             {"length": the bytes of the file that have come}
+PUT  /api/books/ID/upload?offset=N    body: the next part of the file (the page sends 4 MB parts; 200 MB in all at most)
+POST /api/books/ID/upload/done?name=book.pdf   the file is there: the server checks it against ID and keeps the book
 POST /api/books/ID/recognize         body: ServerRecognition (languages, kind of models, pages to do again)
 POST /api/books/ID/stop
 GET  /api/books/ID/pages?list=0,1,2  the recognized pages among them, 50 at most

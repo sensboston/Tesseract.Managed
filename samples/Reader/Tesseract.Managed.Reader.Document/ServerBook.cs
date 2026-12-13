@@ -34,8 +34,14 @@ public sealed class ServerBook
 /// <summary>What to recognize in a book on the server.</summary>
 public sealed class ServerRecognition
 {
-    /// <summary>The languages, such as "rus+eng". Other languages than those of the recognized pages start the book anew.</summary>
+    /// <summary>
+    /// The languages, such as "rus+eng". Other languages than those of the recognized pages start the book anew. Empty: the
+    /// server detects them among the <see cref="Candidates"/>.
+    /// </summary>
     public string Languages { get; set; } = "";
+
+    /// <summary>The languages to detect from, when <see cref="Languages"/> is empty.</summary>
+    public List<string>? Candidates { get; set; }
 
     /// <summary>True for the best models; changing the kind also starts the book anew.</summary>
     public bool Best { get; set; }
@@ -48,4 +54,11 @@ public sealed class ServerRecognition
     /// failed ones included.
     /// </summary>
     public List<int>? Pages { get; set; }
+}
+
+/// <summary>How much of the file of a book has come to the server.</summary>
+public sealed class ServerUpload
+{
+    /// <summary>The bytes so far.</summary>
+    public long Length { get; set; }
 }

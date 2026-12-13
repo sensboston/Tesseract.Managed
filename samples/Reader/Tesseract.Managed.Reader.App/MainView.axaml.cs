@@ -1557,10 +1557,53 @@ public partial class MainView : UserControl, IDialogHost
         if (file != null)
         {
             string path = LocalFiles.TargetPath(file);
-            if (await SaveBookAsync(book, format, path, title))
+            // A book of the server of the site is built there: it has the pages and the file, and cuts the pictures many
+            // times faster than the one thread of the browser.
+            string? serverId = Server != null && book.ServerId != null ? await book.ServerId : null;
+            bool saved = serverId != null ? await SaveBookOnServerAsync(Server!, serverId, format, path, title)
+                                          : await SaveBookAsync(book, format, path, title);
+            if (saved)
             {
                 await LocalFiles.DeliverAsync(file, path);
             }
+        }
+    }
+
+    private async Task<bool> SaveBookOnServerAsync(IRemoteOcr server, string id, ExportFormat format, string path, string title)
+    {
+        status_.Text = "Building the book on the server...";
+        exportButton_.IsEnabled = false;
+        try
+        {
+            var request = new ServerExport { Format = format, Title = title, PreferFoundTitle = title == defaultTitle_ };
+            ServerExportState state = await server.StartExportAsync(id, request, CancellationToken.None);
+            while (!state.Ready && state.Error == null)
+            {
+                status_.Text = $"Building the book: {state.Done} of {state.Total} pages";
+                progress_.Value = 100.0 * state.Done / Math.Max(1, state.Total);
+                await Task.Delay(TimeSpan.FromSeconds(1));
+                state = await server.ExportStateAsync(id, CancellationToken.None);
+            }
+            if (state.Error != null)
+            {
+                throw new InvalidOperationException(state.Error);
+            }
+            status_.Text = "Getting the book from the server...";
+            await server.DownloadExportAsync(id, path, CancellationToken.None);
+            bookTitle_ = state.Title;
+            status_.Text = $"Saved {Path.GetFileName(path)} ({state.Total} pages).";
+            return true;
+        }
+        catch (Exception e) when (e is HttpRequestException or InvalidOperationException or IOException)
+        {
+            status_.Text = "";
+            await ShowErrorAsync("Export failed", e.Message);
+            return false;
+        }
+        finally
+        {
+            progress_.Value = 0;
+            UpdateButtons();
         }
     }
 
@@ -1646,7 +1689,12 @@ public partial class MainView : UserControl, IDialogHost
                     int index = i;
                     pages.Add(new BuilderPage(book.Results[index], () => book.Source.GetPage(index)));
                 }
-                Book result = BookBuilder.Build(pages, new BuilderOptions { FallbackTitle = title, Languages = codes });
+                Book result = BookBuilder.Build(pages, new BuilderOptions { FallbackTitle = title, Languages = codes },
+                                                (done, total) => Dispatcher.UIThread.Post(() =>
+                                                {
+                                                    status_.Text = $"Building the book: {done} of {total} pages";
+                                                    progress_.Value = 100.0 * done / Math.Max(1, total);
+                                                }));
                 // The title that the user gave wins; the title of the builder (found in the pages, or the first heading) is used when it is still the
                 // name of the file.
                 string finalTitle = title != defaultTitle_ ? title : result.Title;
@@ -1666,6 +1714,7 @@ public partial class MainView : UserControl, IDialogHost
         }
         finally
         {
+            progress_.Value = 0;
             UpdateButtons();
         }
     }

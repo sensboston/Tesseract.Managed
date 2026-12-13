@@ -47,6 +47,15 @@ public interface IRemoteOcr
 
     /// <summary>The recognized pages among the asked ones (50 at most), by page number.</summary>
     Task<Dictionary<int, OcrPage>> BookPagesAsync(string id, IReadOnlyList<int> pages, CancellationToken token);
+
+    /// <summary>Starts the export of a book whose pages are all recognized; the server builds it.</summary>
+    Task<ServerExportState> StartExportAsync(string id, ServerExport request, CancellationToken token);
+
+    /// <summary>How far the export of a book is.</summary>
+    Task<ServerExportState> ExportStateAsync(string id, CancellationToken token);
+
+    /// <summary>Downloads the exported file of a book into the path.</summary>
+    Task DownloadExportAsync(string id, string path, CancellationToken token);
 }
 
 /// <summary>The client of Tesseract.Managed.Reader.Server.</summary>
@@ -198,6 +207,31 @@ public sealed class RemoteOcrClient : IRemoteOcr
         return await response.Content.ReadFromJsonAsync(RemoteJson.Default.DictionaryInt32OcrPage, token) ?? new();
     }
 
+    public async Task<ServerExportState> StartExportAsync(string id, ServerExport request, CancellationToken token)
+    {
+        using HttpResponseMessage response =
+            await http_.PostAsJsonAsync($"api/books/{id}/export", request, RemoteJson.Default.ServerExport, token);
+        await ThrowIfFailedAsync(response, token);
+        return await response.Content.ReadFromJsonAsync(RemoteJson.Default.ServerExportState, token)
+               ?? throw new HttpRequestException("The server sent no state.");
+    }
+
+    public async Task<ServerExportState> ExportStateAsync(string id, CancellationToken token)
+    {
+        using HttpResponseMessage response = await http_.GetAsync($"api/books/{id}/export", token);
+        await ThrowIfFailedAsync(response, token);
+        return await response.Content.ReadFromJsonAsync(RemoteJson.Default.ServerExportState, token)
+               ?? throw new HttpRequestException("The server sent no state.");
+    }
+
+    public async Task DownloadExportAsync(string id, string path, CancellationToken token)
+    {
+        using HttpResponseMessage response = await http_.GetAsync($"api/books/{id}/export/file", token);
+        await ThrowIfFailedAsync(response, token);
+        await using Stream target = File.Create(path);
+        await response.Content.CopyToAsync(target, token);
+    }
+
     /// <summary>
     /// The SHA-256 of a file as 64 lowercase hex digits: the id of its book on the server. Read in parts that give the views
     /// their turn, since the browser has one thread.
@@ -250,6 +284,8 @@ public sealed class RemoteOcrClient : IRemoteOcr
 [JsonSerializable(typeof(ServerBook))]
 [JsonSerializable(typeof(ServerRecognition))]
 [JsonSerializable(typeof(ServerUpload))]
+[JsonSerializable(typeof(ServerExport))]
+[JsonSerializable(typeof(ServerExportState))]
 [JsonSerializable(typeof(Dictionary<int, OcrPage>))]
 public sealed partial class RemoteJson : JsonSerializerContext
 {

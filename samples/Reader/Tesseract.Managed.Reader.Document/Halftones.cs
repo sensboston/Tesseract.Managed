@@ -18,8 +18,10 @@ internal static class Halftones
 
     internal static OcrPage Find(OcrPage page, Func<Pix?> getImage)
     {
-        // Only on pages where the engine saw something else than text: a page of plain text needs no page image.
-        if (!page.Blocks.Any(b => !IsText(b.Type)) || page.Width <= 0 || page.Height <= 0 || getImage() is not Pix image)
+        // Only on pages where the engine saw something else than text (rules and specks do not count: a running head with a
+        // rule under it is on every page): a page of plain text needs no page image, and reading one takes time.
+        if (!page.Blocks.Any(b => !IsText(b.Type) && b.Type is not (PolyBlockType.PT_HORZ_LINE or PolyBlockType.PT_VERT_LINE or PolyBlockType.PT_NOISE)) ||
+            page.Width <= 0 || page.Height <= 0 || getImage() is not Pix image)
         {
             return page;
         }

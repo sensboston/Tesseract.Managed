@@ -1,6 +1,6 @@
 // The document level steps of the builder: running headers, footers and page numbers are dropped, paragraphs that a page
-// or column break cut are joined (with the hyphen of a cut word removed), and the flow is split into sections at the level
-// 1 headings.
+// or column break cut are joined (with the hyphen of a cut word removed), footnotes are moved out of the way of that join,
+// and the flow is split into sections at the level 1 headings.
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -24,9 +24,12 @@ internal static class Reflow
     internal static Book Build(IReadOnlyList<Page> pages, BuilderOptions options)
     {
         HashSet<Block> removed = options.RemoveHeadersAndFooters ? FindRunningLines(pages) : new HashSet<Block>();
+        HashSet<Block> footnotes = options.JoinAcrossPages ? FindFootnotes(pages, removed) : new HashSet<Block>();
 
-        // The flow: the blocks of all pages in order, without the removed ones.
+        // The flow: the blocks of all pages in order, without the removed ones. The footnotes at the foot of a page wait until
+        // the paragraph that the page break cut is joined with its end on the next page, and follow it.
         var flow = new List<Block>();
+        var waiting = new List<Block>();
         foreach (Page page in pages)
         {
             foreach (Block block in page.Blocks)
@@ -35,15 +38,23 @@ internal static class Reflow
                 {
                     continue;
                 }
+                if (footnotes.Contains(block))
+                {
+                    waiting.Add(block);
+                    continue;
+                }
                 if (options.JoinAcrossPages && flow.Count > 0 && block is Paragraph next &&
                     flow[flow.Count - 1] is Paragraph previous && CanJoin(previous, next))
                 {
                     flow[flow.Count - 1] = Join(previous, next, options.Dehyphenate);
                     continue;
                 }
+                flow.AddRange(waiting);
+                waiting.Clear();
                 flow.Add(block);
             }
         }
+        flow.AddRange(waiting);
 
         List<Section> sections = Split(flow);
         string title = TitleOf(flow, options);
@@ -114,8 +125,41 @@ internal static class Reflow
             return false;
         }
         bool hyphenCut = TextUtil.EndsWithWordHyphen(a);
-        return (hyphenCut || !TextUtil.EndsSentence(a)) && TextUtil.StartsLower(b) && !next.Style.FirstLineIndent;
+        // The indent is not asked about: the first line of a page is often taken for indented, and a paragraph does not
+        // begin with a lower case letter after a sentence that is not finished.
+        return (hyphenCut || !TextUtil.EndsSentence(a)) && TextUtil.StartsLower(b);
     }
+
+    // The footnotes: the last body paragraphs of a page, in its lower half, in a smaller type than the text of the book and
+    // below text of the usual size.
+    private static HashSet<Block> FindFootnotes(IReadOnlyList<Page> pages, HashSet<Block> removed)
+    {
+        var notes = new HashSet<Block>();
+        double bodySize = BodySize(pages);
+        if (bodySize <= 0)
+        {
+            return notes;
+        }
+        foreach (Page page in pages)
+        {
+            List<Paragraph> paragraphs = page.Blocks.OfType<Paragraph>().Where(p => !removed.Contains(p) && p.Spans.Count > 0).ToList();
+            int first = paragraphs.Count;
+            while (first > 0 && IsNote(paragraphs[first - 1], page, bodySize))
+            {
+                first--;
+            }
+            // Only under text of the usual size: a page of small type has no footnotes to move.
+            if (first > 0 && first < paragraphs.Count && (paragraphs[first - 1].Spans[0].SizePt ?? 0) > 0.9 * bodySize)
+            {
+                notes.UnionWith(paragraphs.Skip(first));
+            }
+        }
+        return notes;
+    }
+
+    private static bool IsNote(Paragraph p, Page page, double bodySize) =>
+        p.Style.HeadingLevel == 0 && p.Spans[0].SizePt is float size && size <= 0.85 * bodySize &&
+        page.Height > 0 && p.Bounds.Top > 0.5 * page.Height;
 
     internal static Paragraph Join(Paragraph previous, Paragraph next, bool dehyphenate)
     {

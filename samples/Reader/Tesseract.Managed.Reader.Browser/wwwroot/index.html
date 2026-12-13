@@ -7,8 +7,11 @@
   <meta name="description" content="Free OCR of scanned books (PDF, DjVu, images) to FB2, EPUB, DOCX or searchable PDF, in your browser. Built on Tesseract.Managed, a managed port of the Tesseract OCR engine." />
   <link rel="icon" href="favicon.png" />
   <style>
-    html, body { margin: 0; height: 100%; overflow: hidden; font-family: system-ui, sans-serif; }
-    #out { height: 100%; }
+    html, body { margin: 0; height: 100%; overflow: hidden; font-family: system-ui, sans-serif; overscroll-behavior: none; }
+    /* The app handles the fingers itself (swipes turn pages, two fingers zoom): a phone browser must not take them over
+       for its own gestures (back and forward, pull to refresh, zoom of the page), which cancels them half way. */
+    #out { height: 100%; touch-action: none; }
+    #out * { touch-action: none; }
     #loading { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; color: #333; }
     #loading img { width: 96px; height: 96px; }
     #loading small { color: #777; }

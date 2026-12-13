@@ -49,7 +49,14 @@ public sealed class PdfSource : IPageSource
 
     public int PageCount => document_.NumberOfPages;
 
-    public Pix GetPage(int index)
+    public Pix GetPage(int index) => Read(index, 0);
+
+    // A thumbnail: the page put together at a low resolution, its JPEG images decoded at 1/2 to 1/8 of their size (much
+    // faster for big colour scans).
+    public Pix GetThumbnail(int index, int width) => Read(index, width);
+
+    // width: 0 for the page itself, else the width the page needs for a thumbnail.
+    private Pix Read(int index, int width)
     {
         // PdfPig documents are not thread safe; the images are decoded one at a time.
         lock (lock_)
@@ -64,7 +71,7 @@ public sealed class PdfSource : IPageSource
             if (images.Count == 1 && images[0].MaskImage == null)
             {
                 IPdfImage image = images[0];
-                Pix pix = PdfImageDecoder.Decode(image, index + 1);
+                Pix pix = PdfImageDecoder.Decode(image, index + 1, width > 0 ? Reduction(image.WidthInSamples, width) : 1);
                 // The resolution is not stored in a PDF image; it follows from the size the image has on the page.
                 double inches = image.BoundingBox.Width / 72.0;
                 if (inches > 0.5)
@@ -73,8 +80,19 @@ public sealed class PdfSource : IPageSource
                 }
                 return pix;
             }
-            return Compose(page, images, index + 1);
+            return Compose(page, images, index + 1, width);
         }
+    }
+
+    // The JPEG reduction (1, 2, 4 or 8) that still leaves at least the width.
+    private static int Reduction(int samples, int width)
+    {
+        int reduction = 8;
+        while (reduction > 1 && samples / reduction < width)
+        {
+            reduction /= 2;
+        }
+        return reduction;
     }
 
     public void Dispose()
@@ -84,7 +102,7 @@ public sealed class PdfSource : IPageSource
 
     // Paints the images on a white page in the order the PDF draws them. An image with a mask is painted only where the
     // mask lets it through.
-    private static Pix Compose(Page page, List<IPdfImage> images, int pageNumber)
+    private static Pix Compose(Page page, List<IPdfImage> images, int pageNumber, int width = 0)
     {
         double dpi = 0;
         foreach (IPdfImage image in images)
@@ -97,8 +115,13 @@ public sealed class PdfSource : IPageSource
             }
         }
         dpi = Math.Clamp(dpi, 70, MaxComposeDpi);
-        double scale = dpi / 72;
         PdfRectangle box = page.CropBox.Bounds;
+        if (width > 0 && box.Width > 0)
+        {
+            // A thumbnail needs only so many pixels across the page.
+            dpi = Math.Min(dpi, Math.Max(10, width * 72.0 / box.Width));
+        }
+        double scale = dpi / 72;
         Pix canvas = Pix.Create(Math.Max(1, (int)Math.Round(box.Width * scale)),
                                 Math.Max(1, (int)Math.Round(box.Height * scale)), 32);
         canvas.SetAll();
@@ -120,7 +143,8 @@ public sealed class PdfSource : IPageSource
             }
             try
             {
-                Pix pix = Fit(PdfImageDecoder.Decode(image, pageNumber), w, h).ConvertTo32();
+                int reduction = width > 0 ? Reduction(image.WidthInSamples, w) : 1;
+                Pix pix = Fit(PdfImageDecoder.Decode(image, pageNumber, reduction), w, h).ConvertTo32();
                 if (image.MaskImage == null)
                 {
                     canvas.Rasterop(x, y, w, h, L.PIX_SRC, pix, 0, 0);
@@ -194,16 +218,20 @@ internal sealed class Jbig2FilterProvider : IFilterProvider
 /// <summary>Turns the image of a PDF page into a Leptonica image: JPEG as it is, other kinds by their decoded samples.</summary>
 public static class PdfImageDecoder
 {
-    public static Pix Decode(IPdfImage image, int pageNumber)
+    /// <summary>
+    /// Decodes the image. <paramref name="reduction"/> (2, 4 or 8) decodes a JPEG image at that fraction of its size, which
+    /// is much faster (thumbnails); other kinds are decoded whole.
+    /// </summary>
+    public static Pix Decode(IPdfImage image, int pageNumber, int reduction = 1)
     {
         // JPEG (and JPEG 2000) images are stored whole; PdfPig leaves them encoded.
         if (image.TryGetBytesAsMemory(out Memory<byte> decoded) && IsEncodedImage(decoded.Span))
         {
-            return Pix.ReadMem(decoded.Span);
+            return ReadEncoded(decoded.Span, reduction);
         }
         if (IsEncodedImage(image.RawMemory.Span))
         {
-            return Pix.ReadMem(image.RawMemory.Span);
+            return ReadEncoded(image.RawMemory.Span, reduction);
         }
         // A black and white image (JBIG2, CCITT, Flate) is made from its samples directly. Through PNG a scanned page would
         // pass a colour copy thirty times its size, and in the browser such big temporary buffers make the memory grow.
@@ -224,6 +252,32 @@ public static class PdfImageDecoder
             return FromSamples(image, decoded.Span);
         }
         throw new ImportException($"Page {pageNumber} of the PDF has an image in a format this sample cannot read.");
+    }
+
+    // JPEG and JPEG 2000 can both be decoded at a fraction of their size.
+    private static Pix ReadEncoded(ReadOnlySpan<byte> data, int reduction)
+    {
+        if (reduction > 1 && data.Length > 12)
+        {
+            if (data[0] == 0xFF && data[1] == 0xD8)
+            {
+                return Pix.ReadMemJpeg(data, 0, reduction);
+            }
+            bool jp2 = data[4] == (byte)'j' && data[5] == (byte)'P' && data[6] == (byte)' ' && data[7] == (byte)' ';
+            bool codestream = data[0] == 0xFF && data[1] == 0x4F && data[2] == 0xFF && data[3] == 0x51;
+            if (jp2 || codestream)
+            {
+                try
+                {
+                    return Pix.ReadMemJp2k(data, reduction);
+                }
+                catch (LeptonicaException)
+                {
+                    // Fewer resolution levels than the reduction asks for: whole.
+                }
+            }
+        }
+        return Pix.ReadMem(data);
     }
 
     private static bool IsEncodedImage(ReadOnlySpan<byte> data)

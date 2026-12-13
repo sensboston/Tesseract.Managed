@@ -806,6 +806,10 @@ public partial class MainView : UserControl, IDialogHost
                 status_.Text = before;
             }
         }
+        if (id != null && known != null)
+        {
+            App.RememberBook?.Invoke(id, Path.GetFileName(book.FilePath!));
+        }
         if (id == null || known == null || book_ != book || recognizeCancel_ != null || (known.Done.Count == 0 && !known.Running && known.Errors.Count == 0))
         {
             return;
@@ -872,6 +876,7 @@ public partial class MainView : UserControl, IDialogHost
             }
             book.ResultLanguages = state.Languages;
         }
+        App.RememberBook?.Invoke(id, Path.GetFileName(book.FilePath!));
         var wanted = new HashSet<int>(todo);
         var reported = new HashSet<int>();
         try

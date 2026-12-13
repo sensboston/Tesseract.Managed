@@ -20,6 +20,12 @@ public interface IPageSource : IDisposable
     /// each source takes care of its own locking. Throws <see cref="ImportException"/> if the page has no image.
     /// </summary>
     Pix GetPage(int index);
+
+    /// <summary>
+    /// Reads one page for a thumbnail: an image at least <paramref name="width"/> pixels wide, or the whole page when the
+    /// source cannot make a small one cheaply. A source of big JPEG scans decodes them at a fraction of their size.
+    /// </summary>
+    Pix GetThumbnail(int index, int width) => GetPage(index);
 }
 
 /// <summary>A problem the user can understand: a file that cannot be read, a missing tool and so on.</summary>

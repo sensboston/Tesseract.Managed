@@ -13,6 +13,9 @@ Live at [freeocr.app](https://freeocr.app). This head only does what a browser n
   server recognizes it to the end even when the page is closed, and opening the same file again brings its pages back. Of
   a folder or several images only the page images go (one bit pages as PNG, the rest as greyscale JPEG).
 
+- a phone may take the graphics (WebGL) away from a page in the background; the page then starts again by itself and opens
+  the book it had from the server (`wwwroot/main.js`, `Program.cs`).
+
 Things learned on the way (Avalonia 12.1, .NET 10):
 
 - .NET in the page runs on one thread. With .NET threads (web workers) the pages were recognized in the browser too, but in

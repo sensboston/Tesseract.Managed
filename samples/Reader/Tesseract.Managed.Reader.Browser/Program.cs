@@ -26,6 +26,9 @@ internal static partial class Program
 
     private const string SettingsKey = "tesseract-reader-settings";
 
+    // The book last opened from the server of the site: its id and file name.
+    private const string BookKey = "tesseract-reader-book";
+
     private static async Task Main(string[] args)
     {
         // There is no GPU for Leptonica.Managed here.
@@ -40,6 +43,7 @@ internal static partial class Program
         // The pages are recognized by the server of the site (Tesseract.Managed.Reader.Server behind /api/). .NET in the page
         // has one thread: a page recognized here would keep the views from the clicks for many seconds.
         App.KeepAwake = KeepAwake;
+        App.RememberBook = (id, name) => SetItem(BookKey, id + "|" + name);
         App.HashFile = async path => await Sha256(new ArraySegment<byte>(await File.ReadAllBytesAsync(path)));
         var server = new RemoteOcrClient(site);
         if (await server.IsAvailableAsync())
@@ -57,6 +61,22 @@ internal static partial class Program
             await File.WriteAllBytesAsync(path, await http.GetByteArrayAsync(open));
             bool recognize = site.Query.TrimStart('?').Split('&').Contains("recognize");
             App.Options = StartupOptions.Parse(recognize ? new[] { path, "--recognize" } : new[] { path });
+        }
+        // The page started again after the browser took its graphics away (main.js): the book that was open comes back from
+        // the server, which has its file and its pages.
+        else if (TakeResume() && App.RemoteOcr != null && GetItem(BookKey) is string last && last.Split('|', 2) is [var id, var name])
+        {
+            try
+            {
+                string path = Path.Combine(Path.GetTempPath(), Path.GetFileName(name));
+                using var http = new HttpClient();
+                await File.WriteAllBytesAsync(path, await http.GetByteArrayAsync(new Uri(site, $"api/books/{id}/file")));
+                App.Options = StartupOptions.Parse(new[] { path });
+            }
+            catch (HttpRequestException)
+            {
+                // The server does not have it any more: the page starts empty.
+            }
         }
 
         RemoveLoading();
@@ -117,6 +137,9 @@ internal static partial class Program
     // The bytes are only valid during the call: the script copies them before it waits for the digest.
     [JSImport("globalThis.readerSha256")]
     private static partial Task<string> Sha256([JSMarshalAs<JSType.MemoryView>] ArraySegment<byte> data);
+
+    [JSImport("globalThis.readerTakeResume")]
+    private static partial bool TakeResume();
 
     [JSImport("globalThis.readerKeepAwake")]
     private static partial void KeepAwake(bool on);

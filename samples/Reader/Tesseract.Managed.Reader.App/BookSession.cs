@@ -95,6 +95,7 @@ public sealed class BookSession : IDisposable
     {
         // Every read of a page (the viewer, the recognition, the thumbnails) makes the thumbnail if it is not there yet, so
         // the image of a big page is decoded once for both.
+        inner_ = source;
         Source = new ThumbnailingSource(source, this);
         thumbnailStarted_ = new int[source.PageCount];
         Title = source.Name;
@@ -106,6 +107,9 @@ public sealed class BookSession : IDisposable
 
     /// <summary>The pages of the book.</summary>
     public IPageSource Source { get; }
+
+    // The source itself, for the thumbnails that are made on their own.
+    private readonly IPageSource inner_;
 
     /// <summary>The title of the book; the user can edit it before export.</summary>
     public string Title { get; set; }
@@ -199,7 +203,8 @@ public sealed class BookSession : IDisposable
         }
         try
         {
-            Source.GetPage(item.Index);
+            // A small image of the page when the source can make one (big JPEG scans are decoded at a fraction of their size).
+            MakeThumbnail(item.Index, inner_.GetThumbnail(item.Index, ThumbnailWidth));
         }
         catch (Exception e) when (e is ImportException or InvalidOperationException)
         {

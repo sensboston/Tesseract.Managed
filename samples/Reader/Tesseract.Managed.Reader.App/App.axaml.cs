@@ -27,6 +27,12 @@ public partial class App : Application
     /// </summary>
     public static Func<string, Task<string>>? HashFile { get; set; }
 
+    /// <summary>
+    /// Keeps the id and the file name of the book on the server of the site that is open (browser head), so that the page
+    /// can open it again when it has to start again. Null otherwise.
+    /// </summary>
+    public static Action<string, string>? RememberBook { get; set; }
+
     /// <summary>The server that recognizes the pages (browser head: the server of the site); null otherwise.</summary>
     public static Remote.IRemoteOcr? RemoteOcr { get; set; }
 

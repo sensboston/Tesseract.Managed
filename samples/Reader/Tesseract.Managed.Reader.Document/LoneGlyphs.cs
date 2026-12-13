@@ -57,7 +57,8 @@ public static class LoneGlyphs
                 // at the start or the end only; the builder reads the blocks.
                 int at = blocks.FindIndex(b => b.Bounds.Top > block.Bounds.Top);
                 blocks.Insert(at < 0 ? blocks.Count : at, block);
-                text = at == 0 ? found.Text + text : text + found.Text;
+                // A paragraph of its own, as the engine separates them.
+                text = at == 0 ? read + "\n\n" + text : text + "\n" + read + "\n";
             }
         }
         return blocks.Count == page.Blocks.Count ? page : page with { Blocks = blocks, Text = text };

@@ -1297,8 +1297,10 @@ public partial class MainView : UserControl, IDialogHost
                 shadeTimer.Start();
                 await Recognizer.RunAsync(book.Source, todo, pool, OnOutcome, token, progress.Report, model);
             }
-            status_.Text = done == total ? $"Done: {total} pages in {clock.Elapsed.TotalSeconds:0.0} s."
-                                         : $"{book.Results.Count} of {book.Items.Count} pages are recognized.";
+            // After the updates of the pages that are still in the queue of the UI thread.
+            string summary = done == total ? $"Done: {total} pages in {clock.Elapsed.TotalSeconds:0.0} s."
+                                           : $"{book.Results.Count} of {book.Items.Count} pages are recognized.";
+            Dispatcher.UIThread.Post(() => status_.Text = summary, DispatcherPriority.Background);
             Log($"recognition: {run.Elapsed.TotalSeconds:0.000} s, {total} pages, {threads} threads");
             foreach ((int index, TimeSpan time) in pageTimes.OrderBy(p => p.Key))
             {

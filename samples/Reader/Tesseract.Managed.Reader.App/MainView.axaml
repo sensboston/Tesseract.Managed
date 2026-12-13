@@ -135,7 +135,12 @@
     <Border x:Name="ActionBar" DockPanel.Dock="Bottom" IsVisible="False" Padding="10,8" BorderThickness="0,1,0,0"
             BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}">
       <DockPanel>
-        <TextBlock x:Name="PageNumber" DockPanel.Dock="Left" VerticalAlignment="Center" MinWidth="64" Opacity="0.75" />
+        <!-- The number of the page between the buttons that turn it. -->
+        <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,8,0">
+          <Button x:Name="PreviousPageButton" Classes="tool" Content="&#x2039;" FontSize="22" Padding="10,0" VerticalAlignment="Center" />
+          <TextBlock x:Name="PageNumber" VerticalAlignment="Center" MinWidth="56" TextAlignment="Center" Opacity="0.75" />
+          <Button x:Name="NextPageButton" Classes="tool" Content="&#x203A;" FontSize="22" Padding="10,0" VerticalAlignment="Center" />
+        </StackPanel>
         <Button x:Name="ActionButton" Classes="accent" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
                 Padding="12,10" FontSize="15" CornerRadius="8" />
       </DockPanel>

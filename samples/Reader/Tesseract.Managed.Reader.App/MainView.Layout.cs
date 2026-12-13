@@ -72,6 +72,20 @@ public partial class MainView
             }
         };
         zoom_.Swiped += direction => StepPage(-direction);
+        // A tap on the left third of the page goes back, on the right third forward, as in an e-book reader.
+        zoom_.Tapped += across =>
+        {
+            if (across < 1 / 3.0)
+            {
+                StepPage(-1);
+            }
+            else if (across > 2 / 3.0)
+            {
+                StepPage(+1);
+            }
+        };
+        Find<Button>("PreviousPageButton").Click += (_, _) => StepPage(-1);
+        Find<Button>("NextPageButton").Click += (_, _) => StepPage(+1);
         AddSwipe(textPane_);
         SizeChanged += (_, e) => SetCompact(e.NewSize.Width < CompactWidth);
         ApplyLayout();

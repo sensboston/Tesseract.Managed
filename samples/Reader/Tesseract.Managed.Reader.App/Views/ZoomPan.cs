@@ -28,6 +28,12 @@ public sealed class ZoomPan
     /// <summary>A horizontal swipe over the whole page (not zoomed in): -1 to the left (next page), +1 to the right.</summary>
     public event Action<int>? Swiped;
 
+    /// <summary>
+    /// A tap on the whole page (not zoomed in), with where it was across the page, 0 at the left to 1 at the right. Phones
+    /// turn pages with taps at the edges: a browser never takes a tap over for its own gestures, as it may a swipe.
+    /// </summary>
+    public event Action<double>? Tapped;
+
     /// <summary>The scale over the whole page in the window: 1 is the whole page.</summary>
     public double Scale => scale_;
 
@@ -51,7 +57,8 @@ public sealed class ZoomPan
                     return;
                 }
             }
-            if (!e.GetCurrentPoint(surface).Properties.IsLeftButtonPressed)
+            // A finger counts whatever buttons it reports (a phone browser may report none); the mouse with its left button.
+            if (e.Pointer.Type != PointerType.Touch && !e.GetCurrentPoint(surface).Properties.IsLeftButtonPressed)
             {
                 return;
             }
@@ -93,6 +100,15 @@ public sealed class ZoomPan
         surface.PointerReleased += (_, e) =>
         {
             touches_.Remove(e.Pointer.Id);
+            if (dragStart_ is Point from && scale_ <= 1 && touches_.Count == 0)
+            {
+                Point at = e.GetPosition(surface);
+                Vector moved = at - from;
+                if (Math.Abs(moved.X) < 12 && Math.Abs(moved.Y) < 12 && surface.Bounds.Width > 0)
+                {
+                    Tapped?.Invoke(at.X / surface.Bounds.Width);
+                }
+            }
             dragStart_ = null;
             e.Pointer.Capture(null);
         };

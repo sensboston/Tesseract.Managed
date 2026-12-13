@@ -431,6 +431,14 @@ public partial class MainView : UserControl, IDialogHost
                 FilePickerFileTypes.All,
             ],
         });
+        if (files.Count == 0)
+        {
+            return;
+        }
+        // In the browser the file is copied into the page first, which takes a while for a big book: say so at once.
+        string loading = files.Count == 1 ? $"Loading {files[0].Name}..." : $"Loading {files.Count} files...";
+        status_.Text = loading;
+        hint_.Text = loading;
         List<string> paths = await LocalFiles.PathsAsync(files);
         if (paths.Count > 0)
         {

@@ -9,9 +9,9 @@ Live at [freeocr.app](https://freeocr.app). This head only does what a browser n
 - a picked file has no path in a browser, so it is copied into the memory file system of the page; an export is written there
   and then handed to the browser's save dialog (`../Tesseract.Managed.Reader.App/Import/LocalFiles.cs`);
 - the pages are recognized by the server of the site (`../Tesseract.Managed.Reader.Server`, behind `/api/`), with the fast
-  models. A book of one file goes there whole, once, under the SHA-256 of the file: the server recognizes it to the end even
-  when the page is closed, and opening the same file again brings its pages back. Of a folder or several images only the
-  page images go (one bit pages as PNG, the rest as greyscale JPEG).
+  models. A book of one file goes there whole, once (in 4 MB parts, with progress), under the SHA-256 of the file: the
+  server recognizes it to the end even when the page is closed, and opening the same file again brings its pages back. Of
+  a folder or several images only the page images go (one bit pages as PNG, the rest as greyscale JPEG).
 
 Things learned on the way (Avalonia 12.1, .NET 10):
 

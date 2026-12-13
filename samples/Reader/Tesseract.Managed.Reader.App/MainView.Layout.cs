@@ -99,8 +99,11 @@ public partial class MainView
         // The colours of the blocks need no legend on a phone: the column of the page stays narrow.
         legend_.IsVisible = !compact_ && showBlocks_.IsChecked == true;
         // The theme gives a progress bar a minimum width of 200 (MinWidth is 0 in the view). On a phone the bar takes what the
-        // longest short status (pages 670/670 and 1:05:00 of time) leaves of the row.
-        progress_.Width = compact_ ? 130 : 240;
+        // short status leaves of the row; on the desktop it stands at the right, 240 wide.
+        progress_.Width = compact_ ? double.NaN : 240;
+        progress_.HorizontalAlignment = compact_ ? Avalonia.Layout.HorizontalAlignment.Stretch : Avalonia.Layout.HorizontalAlignment.Right;
+        // Some air between the status and the bar of a phone.
+        status_.Margin = new Thickness(0, 0, compact_ ? 28 : 12, 0);
         // The thumbnails: a column on the desktop, a grid of the whole width on a phone.
         thumbs_.ItemsPanel = compact_
             ? new FuncTemplate<Panel?>(() => new WrapPanel { HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Center })

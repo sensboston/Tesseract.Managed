@@ -125,8 +125,9 @@
     <Border DockPanel.Dock="Bottom" Padding="12,6" BorderThickness="0,1,0,0"
             BorderBrush="{DynamicResource SystemControlForegroundBaseLowBrush}">
       <DockPanel>
-        <ProgressBar x:Name="Progress" DockPanel.Dock="Right" Width="240" MinWidth="0" Minimum="0" Maximum="100" VerticalAlignment="Center" />
-        <TextBlock x:Name="Status" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,12,0" />
+        <!-- The status takes what it needs; the bar the rest (240 wide at the right on the desktop, see ApplyLayout). -->
+        <TextBlock x:Name="Status" DockPanel.Dock="Left" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,12,0" />
+        <ProgressBar x:Name="Progress" MinWidth="0" Minimum="0" Maximum="100" VerticalAlignment="Center" />
       </DockPanel>
     </Border>
 

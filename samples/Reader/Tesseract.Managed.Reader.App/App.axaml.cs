@@ -1,4 +1,5 @@
 using System;
+using System.Threading.Tasks;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
@@ -19,6 +20,12 @@ public partial class App : Application
 
     /// <summary>Keeps the screen on (true) or lets it go dark (false) while a book is recognized (browser head); null otherwise.</summary>
     public static Action<bool>? KeepAwake { get; set; }
+
+    /// <summary>
+    /// The SHA-256 of a file as 64 lowercase hex digits, by the crypto of the browser (browser head): many times faster than
+    /// the one of .NET in WebAssembly. Null otherwise.
+    /// </summary>
+    public static Func<string, Task<string>>? HashFile { get; set; }
 
     /// <summary>The server that recognizes the pages (browser head: the server of the site); null otherwise.</summary>
     public static Remote.IRemoteOcr? RemoteOcr { get; set; }

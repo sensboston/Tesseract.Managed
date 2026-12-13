@@ -5,6 +5,7 @@
 //   books/<sha256>/book.pdf       the file (the extension says what it is: PDF, DjVu or an image)
 //   books/<sha256>/meta.json      name, pages, languages, errors, running or not, last access
 //   books/<sha256>/pages/<n>.json the recognized page n (from 0), as /api/ocr sends it
+//   books/incoming-<sha256>/data  the file while it comes, in parts; checked against the hash when it is all there
 //
 // The pages of the running books take turns, so a long book does not keep a short one waiting for an hour. The engines are
 // those of the RecognitionService, and the pages wait for its slots like the pages of /api/ocr.
@@ -23,8 +24,8 @@ using Tesseract.Managed.Reader.Import;
 
 internal sealed class BookStore
 {
-    /// <summary>The largest file: Cloudflare in front of the site takes no bigger requests.</summary>
-    public const long MaxFileSize = 100L * 1024 * 1024;
+    /// <summary>The largest file. It comes in parts (Cloudflare in front of the site takes no request over 100 MB).</summary>
+    public const long MaxFileSize = 200L * 1024 * 1024;
 
     // The running books one address may have; more would let one visitor take the server for a day.
     private const int MaxRunningPerOwner = 2;
@@ -41,6 +42,8 @@ internal sealed class BookStore
     private int nextTurn_;
     // One count per queued page; a worker takes a count, then a page (it may find none if the book was stopped meanwhile).
     private readonly SemaphoreSlim queued_ = new(0);
+    // One upload at a time per book.
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, SemaphoreSlim> uploads_ = new();
 
     public BookStore(string root, RecognitionService service, JsonSerializerOptions json, int workers)
     {
@@ -97,11 +100,54 @@ internal sealed class BookStore
         }
     }
 
+    /// <summary>The bytes of the file of a book that have come so far (it comes in parts, so that a broken upload goes on).</summary>
+    public long Uploaded(string id)
+    {
+        string path = IncomingPath(id);
+        return File.Exists(path) ? new FileInfo(path).Length : 0;
+    }
+
     /// <summary>
-    /// Takes a file: checks that its SHA-256 is the id and that it opens, and keeps it. A book the server has already is kept
-    /// as it is (with its pages).
+    /// Adds a part of the file of a book at the offset, which must be the length so far (or 0 to start again). Returns the
+    /// length after the part.
     /// </summary>
-    public async Task<ServerBook> AddAsync(string id, string name, Stream body, CancellationToken token)
+    public async Task<long> AppendAsync(string id, long offset, Stream body, CancellationToken token)
+    {
+        SemaphoreSlim upload = uploads_.GetOrAdd(id, _ => new SemaphoreSlim(1));
+        await upload.WaitAsync(token);
+        try
+        {
+            string path = IncomingPath(id);
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            long length = File.Exists(path) ? new FileInfo(path).Length : 0;
+            if (offset != length && offset != 0)
+            {
+                throw new ArgumentException($"The upload is at {length}, not at {offset}.");
+            }
+            await using FileStream target = new(path, offset == 0 ? FileMode.Create : FileMode.Append);
+            var buffer = new byte[81920];
+            int read;
+            while ((read = await body.ReadAsync(buffer, token)) > 0)
+            {
+                if (target.Length + read > MaxFileSize)
+                {
+                    throw new ArgumentException($"The file is larger than {MaxFileSize / 1024 / 1024} MB.");
+                }
+                await target.WriteAsync(buffer.AsMemory(0, read), token);
+            }
+            return target.Length;
+        }
+        finally
+        {
+            upload.Release();
+        }
+    }
+
+    /// <summary>
+    /// Takes the uploaded file as the book: checks that its SHA-256 is the id and that it opens, and keeps it. A book the
+    /// server has already is kept as it is (with its pages).
+    /// </summary>
+    public ServerBook Finish(string id, string name)
     {
         string extension = Path.GetExtension(name).ToLowerInvariant();
         if (extension is not (".pdf" or ".djvu" or ".djv") && !PageSources.ImageExtensions.Contains(extension))
@@ -112,36 +158,34 @@ internal sealed class BookStore
         {
             return known;
         }
-        string temp = Path.Combine(root_, "incoming-" + Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(temp);
+        string incoming = Path.GetDirectoryName(IncomingPath(id))!;
         try
         {
-            string file = Path.Combine(temp, "book" + extension);
+            string data = IncomingPath(id);
+            if (!File.Exists(data))
+            {
+                throw new ArgumentException("Nothing was uploaded.");
+            }
             using (var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256))
-            await using (FileStream target = File.Create(file))
+            using (FileStream file = File.OpenRead(data))
             {
                 var buffer = new byte[81920];
-                long total = 0;
                 int read;
-                while ((read = await body.ReadAsync(buffer, token)) > 0)
+                while ((read = file.Read(buffer)) > 0)
                 {
-                    total += read;
-                    if (total > MaxFileSize)
-                    {
-                        throw new ArgumentException("The file is larger than 100 MB.");
-                    }
                     hash.AppendData(buffer, 0, read);
-                    await target.WriteAsync(buffer.AsMemory(0, read), token);
                 }
                 if (Convert.ToHexStringLower(hash.GetHashAndReset()) != id)
                 {
                     throw new ArgumentException("The file does not match its hash.");
                 }
             }
+            string book = Path.Combine(incoming, "book" + extension);
+            File.Move(data, book);
             int pages;
             try
             {
-                using IPageSource source = PageSources.Open(new[] { file });
+                using IPageSource source = PageSources.Open(new[] { book });
                 pages = source.PageCount;
             }
             catch (ImportException e)
@@ -149,22 +193,23 @@ internal sealed class BookStore
                 throw new ArgumentException(e.Message);
             }
             var meta = new Meta { Name = Path.GetFileName(name), Extension = extension, Pages = pages, LastAccess = DateTime.UtcNow };
-            File.WriteAllText(Path.Combine(temp, "meta.json"), JsonSerializer.Serialize(meta, json_));
-            Directory.CreateDirectory(Path.Combine(temp, "pages"));
+            File.WriteAllText(Path.Combine(incoming, "meta.json"), JsonSerializer.Serialize(meta, json_));
+            Directory.CreateDirectory(Path.Combine(incoming, "pages"));
             lock (lock_)
             {
                 if (!Directory.Exists(Folder(id)))
                 {
-                    Directory.Move(temp, Folder(id));
+                    Directory.Move(incoming, Folder(id));
                 }
             }
             return Get(id) ?? throw new IOException("The book was not kept.");
         }
         finally
         {
-            if (Directory.Exists(temp))
+            // A file that does not match or does not open is not kept: the next upload starts from the beginning.
+            if (Directory.Exists(incoming))
             {
-                Directory.Delete(temp, true);
+                Directory.Delete(incoming, true);
             }
         }
     }
@@ -173,8 +218,34 @@ internal sealed class BookStore
     /// Starts or extends the recognition of a book. Returns null when the server does not have the book; throws
     /// <see cref="InvalidOperationException"/> when the owner has too many running books.
     /// </summary>
-    public ServerBook? Recognize(string id, ServerRecognition request, string owner)
+    public async Task<ServerBook?> RecognizeAsync(string id, ServerRecognition request, string owner)
     {
+        // The languages to detect: from the file itself, once per set of candidates.
+        string detectFrom = "";
+        if (request.Languages.Length == 0)
+        {
+            detectFrom = string.Join("+", request.Candidates ?? new List<string>());
+            service_.CheckLanguages(detectFrom, max: 20);
+            Meta? known = LoadMeta(id);
+            if (known == null)
+            {
+                return null;
+            }
+            if (known.DetectedFrom == detectFrom && known.Languages.Length > 0)
+            {
+                request.Languages = known.Languages;
+            }
+            else
+            {
+                string file = BookPath(id, known);
+                LanguageDetectionResult detected = await service_.InSlotAsync(() =>
+                {
+                    using IPageSource source = PageSources.Open(new[] { file });
+                    return service_.Detect(new SamplePages(source), request.Candidates!, request.Best);
+                });
+                request.Languages = string.Join("+", detected.Languages);
+            }
+        }
         service_.CheckLanguages(request.Languages);
         lock (lock_)
         {
@@ -182,6 +253,10 @@ internal sealed class BookStore
             if (meta == null)
             {
                 return null;
+            }
+            if (detectFrom.Length > 0)
+            {
+                meta.DetectedFrom = detectFrom;
             }
             if (!jobs_.ContainsKey(id) && jobs_.Values.Count(j => j.Owner == owner) >= MaxRunningPerOwner)
             {
@@ -443,7 +518,7 @@ internal sealed class BookStore
                             }
                         }
                         else if (id.StartsWith("incoming-", StringComparison.Ordinal) &&
-                                 DateTime.UtcNow - Directory.GetCreationTimeUtc(dir) > TimeSpan.FromDays(1))
+                                 DateTime.UtcNow - Directory.GetLastWriteTimeUtc(dir) > TimeSpan.FromDays(1))
                         {
                             Directory.Delete(dir, true);
                         }
@@ -485,6 +560,9 @@ internal sealed class BookStore
 
     private string Folder(string id) => Path.Combine(root_, id);
 
+    // The file of a book while it comes.
+    private string IncomingPath(string id) => Path.Combine(root_, "incoming-" + id, "data");
+
     private string PagesFolder(string id) => Path.Combine(Folder(id), "pages");
 
     private string PagePath(string id, int page) => Path.Combine(PagesFolder(id), $"{page}.json");
@@ -510,6 +588,8 @@ internal sealed class BookStore
         public string Extension { get; set; } = "";
         public int Pages { get; set; }
         public string Languages { get; set; } = "";
+        // The candidates the languages were detected from, if they were.
+        public string DetectedFrom { get; set; } = "";
         public bool Best { get; set; }
         public bool Pdf { get; set; }
         public bool Running { get; set; }

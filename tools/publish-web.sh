@@ -1,15 +1,14 @@
 #!/usr/bin/env bash
 # Publishes the Reader for the browser (samples/Reader/Tesseract.Managed.Reader.Browser) into artifacts/web: the AOT compiled
-# app and the models it loads from the site, models/fast/<lang>.traineddata (loaded at start) and models/best/<lang>.traineddata
-# (loaded when chosen in Settings), taken from the model packages that the desktop Reader copies next to its program.
+# app and the models it loads from the site at start, models/fast/<lang>.traineddata (they tell the languages; the pages are
+# recognized by the server of the site), taken from the model packages that the desktop Reader copies next to its program.
 #
 #   tools/publish-web.sh                   # build into artifacts/web
 #   DEPLOY=user@host:/var/www/site tools/publish-web.sh
 #                                          # and copy it to a web server (ssh; SSH_KEY=path for a key)
 #
-# The server must send the headers that make the page cross-origin isolated (the .NET threads need SharedArrayBuffer):
-#   Cross-Origin-Opener-Policy: same-origin
-#   Cross-Origin-Embedder-Policy: require-corp
+# The page runs .NET on one thread, so it needs no special headers; freeocr.app sends the cross-origin isolation headers
+# anyway (Cross-Origin-Opener-Policy: same-origin, Cross-Origin-Embedder-Policy: require-corp), which do no harm.
 # Needs the wasm-tools workload (dotnet workload install wasm-tools).
 set -euo pipefail
 
@@ -30,7 +29,7 @@ log "publishing the browser app (AOT, this takes a while)"
 dotnet publish "$BROWSER" -c Release -o "$OUT.publish"
 mv "$OUT.publish/wwwroot" "$OUT"
 rm -rf "$OUT.publish"
-for kind in fast best; do
+for kind in fast; do
   mkdir -p "$OUT/models/$kind"
   for lang in "${LANGS[@]}"; do
     src="$OUT.models/tessdata/$kind/$lang.traineddata"

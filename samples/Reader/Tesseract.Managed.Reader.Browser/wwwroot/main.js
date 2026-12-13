@@ -11,11 +11,33 @@ globalThis.readerLoadingText = (text) => {
 
 globalThis.readerRemoveLoading = () => document.getElementById('loading')?.remove();
 
-if (!globalThis.crossOriginIsolated) {
-  document.getElementById('loading-text').textContent =
-    'This page needs a browser with SharedArrayBuffer (a current Chrome, Edge, Firefox or Safari).';
-} else {
-  const runtime = await dotnet.withApplicationArgumentsFromQuery().create();
-  const config = runtime.getConfig();
-  await runtime.runMain(config.mainAssemblyName, [globalThis.location.href]);
+// The screen stays on while the book is recognized: .NET here has one thread, and when the screen goes dark the browser
+// hides the page and runs its timers once a minute, which nearly stops the recognition. The browser lets the lock go when
+// the page is hidden, so it is asked for again when the page is back.
+let keepAwake = false;
+let wakeLock = null;
+async function requestWakeLock() {
+  try {
+    wakeLock = keepAwake && document.visibilityState === 'visible' ? await navigator.wakeLock?.request('screen') : null;
+  } catch {
+    wakeLock = null;
+  }
 }
+globalThis.readerKeepAwake = (on) => {
+  keepAwake = on;
+  if (on) {
+    requestWakeLock();
+  } else {
+    wakeLock?.release().catch(() => {});
+    wakeLock = null;
+  }
+};
+document.addEventListener('visibilitychange', () => {
+  if (keepAwake && document.visibilityState === 'visible') {
+    requestWakeLock();
+  }
+});
+
+const runtime = await dotnet.withApplicationArgumentsFromQuery().create();
+const config = runtime.getConfig();
+await runtime.runMain(config.mainAssemblyName, [globalThis.location.href]);

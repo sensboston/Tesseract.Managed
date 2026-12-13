@@ -62,6 +62,13 @@ public sealed class SettingsDialog : Dialog
         var cancel = new Button { Content = "Cancel", MinWidth = 80, IsCancel = true };
         cancel.Click += (_, _) => Close(false);
 
+        var threadsTitle = new TextBlock { Text = "Pages recognized at the same time", FontWeight = Avalonia.Media.FontWeight.SemiBold, Margin = new Thickness(0, 6, 0, 0) };
+        var threadsRow = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            Spacing = 8,
+            Children = { threads_, new TextBlock { Text = "0 = one per processor", Opacity = 0.7, VerticalAlignment = VerticalAlignment.Center } },
+        };
         var panel = new StackPanel
         {
             Spacing = 10,
@@ -71,13 +78,8 @@ public sealed class SettingsDialog : Dialog
                 fast_,
                 best_,
                 kindNote_,
-                new TextBlock { Text = "Pages recognized at the same time", FontWeight = Avalonia.Media.FontWeight.SemiBold, Margin = new Thickness(0, 6, 0, 0) },
-                new StackPanel
-                {
-                    Orientation = Orientation.Horizontal,
-                    Spacing = 8,
-                    Children = { threads_, new TextBlock { Text = "0 = one per processor", Opacity = 0.7, VerticalAlignment = VerticalAlignment.Center } },
-                },
+                threadsTitle,
+                threadsRow,
                 new StackPanel
                 {
                     Orientation = Orientation.Horizontal,
@@ -88,7 +90,13 @@ public sealed class SettingsDialog : Dialog
                 },
             },
         };
-        if (App.RemoteOcr != null)
+        // The browser recognizes on the server only (its .NET has one thread): the choice and the threads are for the desktop.
+        if (OperatingSystem.IsBrowser())
+        {
+            panel.Children.Remove(threadsTitle);
+            panel.Children.Remove(threadsRow);
+        }
+        else if (App.RemoteOcr != null)
         {
             panel.Children.Insert(0, server_);
             panel.Children.Insert(0, new TextBlock { Text = "Where to recognize", FontWeight = Avalonia.Media.FontWeight.SemiBold });
@@ -122,7 +130,7 @@ public sealed class SettingsDialog : Dialog
                                      "folders tessdata_fast and tessdata_best into it.";
         if (OperatingSystem.IsBrowser())
         {
-            kindNote_.Text = "The best models of your languages are downloaded once when you choose them (about 15 MB each).";
+            kindNote_.Text = "The pages are recognized on the server of this site; the best models are slower and a little more accurate.";
             return;
         }
         string? models = ModelFolder.Resolve(dir, best_.IsChecked == true);

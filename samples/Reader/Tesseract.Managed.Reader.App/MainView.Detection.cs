@@ -70,12 +70,15 @@ public partial class MainView
         var cancel = new CancellationTokenSource();
         detectionCancel_ = cancel;
         detectionKey_ = key;
-        // A thread of its own below the normal priority: the page view and the thumbnails come first.
-        detection_ = Task.Factory.StartNew(() =>
-        {
-            BackgroundThreads.SetPriority(ThreadPriority.BelowNormal);
-            return Detect(book, folder, candidates, server, best, cancel.Token);
-        }, cancel.Token, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+        // A thread of its own below the normal priority: the page view and the thumbnails come first. The browser has one
+        // thread and detects on the server, so there it only waits for the answer.
+        detection_ = OperatingSystem.IsBrowser()
+            ? DetectAsync(book, folder, candidates, server, best, cancel.Token)
+            : Task.Factory.StartNew(() =>
+            {
+                BackgroundThreads.SetPriority(ThreadPriority.BelowNormal);
+                return DetectAsync(book, folder, candidates, server, best, cancel.Token).GetAwaiter().GetResult();
+            }, cancel.Token, TaskCreationOptions.LongRunning, TaskScheduler.Default);
         // A failure is seen by Recognize, which then detects again; nobody else waits for the task.
         detection_.ContinueWith(t => _ = t.Exception, TaskContinuationOptions.OnlyOnFaulted);
         // The languages found are shown next to the language box as soon as they are known.
@@ -95,7 +98,8 @@ public partial class MainView
     // pay for it.
     private void StartWarmUp()
     {
-        if (options_.Batch || options_.Paths.Count > 0)
+        // The browser recognizes on the server: nothing to warm up there.
+        if (options_.Batch || options_.Paths.Count > 0 || OperatingSystem.IsBrowser())
         {
             return;
         }
@@ -152,23 +156,22 @@ public partial class MainView
                 // The background detection failed or was cancelled: detect again below.
             }
         }
-        return await Task.Run(() => Detect(book, folder, candidates, Server, settings_.UseBestModels, token), token);
+        return await Task.Run(() => DetectAsync(book, folder, candidates, Server, settings_.UseBestModels, token), token);
     }
 
     // The pages sent to the server for the detection.
     private const int ServerDetectionPages = 4;
 
-    private static LanguageDetectionResult Detect(BookSession book, string folder, IReadOnlyList<string> candidates,
-                                                  IRemoteOcr? server, bool best, CancellationToken token)
+    private static async Task<LanguageDetectionResult> DetectAsync(BookSession book, string folder, IReadOnlyList<string> candidates,
+                                                                   IRemoteOcr? server, bool best, CancellationToken token)
     {
         int count = book.Items.Count;
         int first = count >= FrontMatterBookPages ? count / 10 : 0;
         var pages = new LazyPages(book.Source, first, Math.Min(DetectionPages, count - first));
         if (server != null)
         {
-            // On a background thread already: waiting for the answer here keeps one path for both cases.
             var images = pages.Take(ServerDetectionPages).Select(RemoteOcrClient.Encode).ToList();
-            return server.DetectAsync(images, candidates, best, token).GetAwaiter().GetResult();
+            return await server.DetectAsync(images, candidates, best, token);
         }
         return new LanguageDetector(folder).Detect(pages, candidates, token);
     }

@@ -66,7 +66,7 @@ public partial class MainView
         CancelDetection();
         BookSession book = book_!;
         IRemoteOcr? server = Server;
-        bool best = settings_.UseBestModels;
+        bool best = UseBestModels;
         var cancel = new CancellationTokenSource();
         detectionCancel_ = cancel;
         detectionKey_ = key;
@@ -156,7 +156,7 @@ public partial class MainView
                 // The background detection failed or was cancelled: detect again below.
             }
         }
-        return await Task.Run(() => DetectAsync(book, folder, candidates, Server, settings_.UseBestModels, token), token);
+        return await Task.Run(() => DetectAsync(book, folder, candidates, Server, UseBestModels, token), token);
     }
 
     // The pages sent to the server for the detection.

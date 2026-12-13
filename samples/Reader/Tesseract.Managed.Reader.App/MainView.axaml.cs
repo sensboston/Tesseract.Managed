@@ -197,6 +197,8 @@ public partial class MainView : UserControl, IDialogHost
         cancelButton_.Click += (_, _) => recognizeCancel_?.Cancel();
         languageBox_.SelectionChanged += OnLanguageBoxChanged;
         settingsButton_.Click += async (_, _) => await ShowSettingsAsync();
+        // The site always uses the fast models, so the browser has nothing to set.
+        settingsButton_.IsVisible = !OperatingSystem.IsBrowser();
         exportFb2_.Click += async (_, _) => await ExportAsync(ExportFormat.Fb2);
         exportEpub_.Click += async (_, _) => await ExportAsync(ExportFormat.Epub);
         exportDocx_.Click += async (_, _) => await ExportAsync(ExportFormat.Docx);
@@ -752,6 +754,10 @@ public partial class MainView : UserControl, IDialogHost
     // .NET has one thread, which the recognition would keep from the views for many seconds a page.
     private IRemoteOcr? Server => settings_.UseServer || OperatingSystem.IsBrowser() ? App.RemoteOcr : null;
 
+    // The site recognizes with the fast models: about three times faster on its small server, a little less accurate.
+    // The desktop apps follow the settings.
+    private bool UseBestModels => settings_.UseBestModels && !OperatingSystem.IsBrowser();
+
     // The pages go to the server as greyscale JPEG; the recognized pages come back like the ones of the engines here.
     private static Task RecognizeOnServerAsync(IRemoteOcr server, BookSession book, IReadOnlyList<int> pages,
                                                IReadOnlyList<string> languages, bool best, bool withPdf,
@@ -1093,7 +1099,7 @@ public partial class MainView : UserControl, IDialogHost
             {
                 threads = ServerRequests;
                 status_.Text = $"Recognizing {total} pages on the server...";
-                await RecognizeOnServerAsync(remote, book, todo, languages_.Split('+'), settings_.UseBestModels, withPdf, OnOutcome, token);
+                await RecognizeOnServerAsync(remote, book, todo, languages_.Split('+'), UseBestModels, withPdf, OnOutcome, token);
             }
             else
             {
@@ -1275,10 +1281,16 @@ public partial class MainView : UserControl, IDialogHost
             }
         }
         progress_.Value = 100.0 * done / total;
-        // The status bar of a phone is narrow: the long form would lose the number of pages under the ellipsis.
+        // The status bar of a phone is narrow: the short form keeps the number of pages and the time out of the ellipsis.
         status_.Text = compact_
-            ? $"{done}/{total} pages, {elapsed.TotalSeconds:0} s"
-            : $"Recognized {done} of {total} pages, {elapsed.TotalSeconds:0} s";
+            ? $"{done}/{total} \u00b7 {Clock(elapsed)}"
+            : $"Recognized {done} of {total} pages, {Clock(elapsed)}";
+    }
+
+    // The time as m:ss, or h:mm:ss from an hour on.
+    private static string Clock(TimeSpan time)
+    {
+        return time.TotalHours >= 1 ? time.ToString(@"h\:mm\:ss") : time.ToString(@"m\:ss");
     }
 
     // ---------------------------------------------------------------- export

@@ -1584,7 +1584,8 @@ public partial class MainView : UserControl, IDialogHost
             ServerExportState state = await server.StartExportAsync(id, request, CancellationToken.None);
             while (!state.Ready && state.Error == null)
             {
-                status_.Text = $"Building the book: {state.Done} of {state.Total} pages";
+                status_.Text = compact_ ? $"Building on the server: {state.Done}/{state.Total}"
+                                        : $"Building the book on the server: {state.Done} of {state.Total} pages";
                 progress_.Value = 100.0 * state.Done / Math.Max(1, state.Total);
                 await Task.Delay(TimeSpan.FromSeconds(1));
                 state = await server.ExportStateAsync(id, CancellationToken.None);
@@ -1593,7 +1594,7 @@ public partial class MainView : UserControl, IDialogHost
             {
                 throw new InvalidOperationException(state.Error);
             }
-            status_.Text = "Getting the book from the server...";
+            status_.Text = "Downloading the book...";
             await server.DownloadExportAsync(id, path, CancellationToken.None);
             bookTitle_ = state.Title;
             status_.Text = $"Saved {Path.GetFileName(path)} ({state.Total} pages).";

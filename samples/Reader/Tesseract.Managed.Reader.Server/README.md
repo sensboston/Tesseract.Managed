@@ -26,6 +26,7 @@ GET  /api/books/ID/pages?list=0,1,2  the recognized pages among them, 50 at most
 POST /api/books/ID/export            body: ServerExport (format, title); the server builds the book (FB2, EPUB, DOCX)
 GET  /api/books/ID/export            how far it is (pages built), ready or failed
 GET  /api/books/ID/export/file       the exported file
+GET  /api/books/ID/file              the file of the book (a page that had to start again opens it again)
 ```
 
 - The books are kept in `--Books DIR` (default `books` next to the program), outside of what the web server serves; a book

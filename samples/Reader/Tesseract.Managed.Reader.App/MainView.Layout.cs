@@ -158,20 +158,22 @@ public partial class MainView
     // A swipe over the text of a page goes to the next or the previous page too (the text scrolls up and down).
     private void AddSwipe(Control control)
     {
+        // As soon as the drag is long enough, not on the release: a phone browser may take the finger over and not report it.
         Point? start = null;
         control.AddHandler(PointerPressedEvent, (_, e) => start = e.GetPosition(control), handledEventsToo: true);
-        control.AddHandler(PointerReleasedEvent, (_, e) =>
+        control.AddHandler(PointerMovedEvent, (_, e) =>
         {
             if (start is Point from && compact_)
             {
                 Vector moved = e.GetPosition(control) - from;
                 if (Math.Abs(moved.X) > 60 && Math.Abs(moved.X) > 2 * Math.Abs(moved.Y))
                 {
+                    start = null;
                     StepPage(moved.X < 0 ? +1 : -1);
                 }
             }
-            start = null;
         }, handledEventsToo: true);
+        control.AddHandler(PointerReleasedEvent, (_, e) => start = null, handledEventsToo: true);
     }
 
     // "7 / 174" at the bottom, and the name of the book at the top (phones).

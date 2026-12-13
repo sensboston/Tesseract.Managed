@@ -71,27 +71,36 @@ public sealed class ZoomPan
                 Pinch(e.Pointer.Id, e.GetPosition(surface));
                 return;
             }
-            // The whole page does not move: a drag across it turns the page (Swiped). A zoomed page is dragged around.
-            if (dragStart_ is Point start && scale_ > 1)
+            if (dragStart_ is not Point start)
             {
-                offset_ = dragOffset_ + (e.GetPosition(surface) - start);
+                return;
+            }
+            Vector moved = e.GetPosition(surface) - start;
+            if (scale_ > 1)
+            {
+                // A zoomed page is dragged around.
+                offset_ = dragOffset_ + moved;
                 Apply();
+            }
+            else if (Math.Abs(moved.X) > 60 && Math.Abs(moved.X) > 2 * Math.Abs(moved.Y))
+            {
+                // The whole page does not move: a drag across it turns the page, as soon as it is long enough. Not on the
+                // release: a phone browser may take the finger over for its own gesture and never report it.
+                dragStart_ = null;
+                Swiped?.Invoke(moved.X < 0 ? -1 : +1);
             }
         };
         surface.PointerReleased += (_, e) =>
         {
             touches_.Remove(e.Pointer.Id);
-            if (dragStart_ is Point from && scale_ <= 1)
-            {
-                Vector moved = e.GetPosition(surface) - from;
-                if (Math.Abs(moved.X) > 60 && Math.Abs(moved.X) > 2 * Math.Abs(moved.Y))
-                {
-                    Reset();
-                    Swiped?.Invoke(moved.X < 0 ? -1 : +1);
-                }
-            }
             dragStart_ = null;
             e.Pointer.Capture(null);
+        };
+        // A finger that the browser took over: forgotten, or the next touch would be taken for a pinch with it.
+        surface.PointerCaptureLost += (_, e) =>
+        {
+            touches_.Remove(e.Pointer.Id);
+            dragStart_ = null;
         };
     }
 

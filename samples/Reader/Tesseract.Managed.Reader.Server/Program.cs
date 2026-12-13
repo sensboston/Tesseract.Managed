@@ -19,6 +19,7 @@
 //   POST /api/books/ID/export                body: the ServerExport (format, title); answer: the ServerExportState
 //   GET  /api/books/ID/export                answer: the ServerExportState (pages built so far, ready, error)
 //   GET  /api/books/ID/export/file           the exported file
+//   GET  /api/books/ID/file                  the file of the book (a page that had to start again opens it again)
 // The books are kept in a folder ("Books" in the configuration, --Books DIR) that the web server does not serve, and no page
 // links to them: only who has the file can ask for its book.
 //
@@ -169,6 +170,9 @@ app.MapPost("/api/books/{id}/export", (string id, ServerExport request) =>
 
 app.MapGet("/api/books/{id}/export", (string id) =>
     BookStore.IsId(id) && store.ExportState(id) is { } state ? Results.Ok(state) : Results.NotFound());
+
+app.MapGet("/api/books/{id}/file", (string id) =>
+    BookStore.IsId(id) && store.BookFile(id) is { } file ? Results.File(file, "application/octet-stream") : Results.NotFound());
 
 app.MapGet("/api/books/{id}/export/file", (string id) =>
     BookStore.IsId(id) && store.ExportFile(id) is { } file ? Results.File(file, "application/octet-stream") : Results.NotFound());

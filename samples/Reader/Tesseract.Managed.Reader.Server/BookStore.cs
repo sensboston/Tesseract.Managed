@@ -397,6 +397,16 @@ internal sealed class BookStore
         return state;
     }
 
+    /// <summary>The file of a book (to open it again in a page that had to start again), or null.</summary>
+    public string? BookFile(string id)
+    {
+        lock (lock_)
+        {
+            Meta? meta = LoadMeta(id);
+            return meta == null ? null : BookPath(id, meta);
+        }
+    }
+
     /// <summary>The state of the export of a book, or null when there is none.</summary>
     public ServerExportState? ExportState(string id) => exports_.TryGetValue(id, out ServerExportState? state) ? state : null;
 

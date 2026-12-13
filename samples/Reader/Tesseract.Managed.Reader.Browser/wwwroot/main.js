@@ -11,6 +11,30 @@ globalThis.readerLoadingText = (text) => {
 
 globalThis.readerRemoveLoading = () => document.getElementById('loading')?.remove();
 
+// A phone may take the graphics (WebGL) away from a page in the background, and the views cannot draw again without them.
+// The page then starts again (when it is shown), and the book that was open comes back from the server (Program.cs).
+let graphicsLost = false;
+function restart() {
+  sessionStorage.setItem('reader-resume', '1');
+  location.reload();
+}
+document.addEventListener('webglcontextlost', () => {
+  graphicsLost = true;
+  if (document.visibilityState === 'visible') {
+    restart();
+  }
+}, true);
+document.addEventListener('visibilitychange', () => {
+  if (graphicsLost && document.visibilityState === 'visible') {
+    restart();
+  }
+});
+globalThis.readerTakeResume = () => {
+  const resume = sessionStorage.getItem('reader-resume') === '1';
+  sessionStorage.removeItem('reader-resume');
+  return resume;
+};
+
 // The screen stays on while the book is recognized: .NET here has one thread, and when the screen goes dark the browser
 // hides the page and runs its timers once a minute, which nearly stops the recognition. The browser lets the lock go when
 // the page is hidden, so it is asked for again when the page is back.

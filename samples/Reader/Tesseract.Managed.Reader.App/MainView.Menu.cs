@@ -63,6 +63,8 @@ public partial class MainView
         {
             recognizeItem_,
             cancelItem_,
+            Item("Recognize Page Again", null, () => RecognizeAgainAsync(all: false), book: true, idle: true),
+            Item("Recognize All Again", null, () => RecognizeAgainAsync(all: true), book: true, idle: true),
             new NativeMenuItemSeparator(),
             Item("Languages...", new KeyGesture(Key.L, Command), ChooseLanguagesAsync, idle: true),
         };

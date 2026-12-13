@@ -28,6 +28,7 @@ internal static class Halftones
         {
             return page;
         }
+        SplitByEngine(halftones, page.Blocks);
         var blocks = new List<OcrBlock>();
         foreach (OcrBlock block in page.Blocks)
         {
@@ -78,6 +79,28 @@ internal static class Halftones
         return page with { Blocks = blocks };
     }
 
+    // Two photographs that overlap a little are one region of the mask, and their common box covers the captions beside them.
+    // When the engine found two or more pictures in a region that fill well under its box but hold nearly all of its
+    // halftone, the pictures of the engine are taken instead. A photograph that the engine found in pieces, or only in part,
+    // stays one region: much of its halftone is outside the pieces.
+    private static void SplitByEngine(HalftoneMask halftones, IReadOnlyList<OcrBlock> blocks)
+    {
+        List<OcrRect> regions = halftones.Regions;
+        for (int i = regions.Count - 1; i >= 0; i--)
+        {
+            OcrRect region = regions[i];
+            List<OcrRect> pictures = blocks.Where(b => IsPicture(b.Type) && b.Bounds.Width >= MinSide && b.Bounds.Height >= MinSide &&
+                                                       MostlyInside(b.Bounds, region))
+                                           .Select(b => b.Bounds).ToList();
+            if (pictures.Count >= 2 && pictures.Sum(Area) < 0.75 * Area(region) &&
+                pictures.Sum(halftones.Count) >= 0.9 * halftones.Count(region))
+            {
+                regions.RemoveAt(i);
+                regions.InsertRange(i, pictures);
+            }
+        }
+    }
+
     // The halftone mask of a page image and its regions; the boxes are in the pixels of the page that the engine saw.
     private sealed class HalftoneMask
     {
@@ -106,7 +129,8 @@ internal static class Halftones
                 Box b = boxes.GetBox(i, L.L_CLONE);
                 parts.Add(new OcrRect((int)(b.X / toMaskX_), (int)(b.Y / toMaskY_), (int)(b.Width / toMaskX_), (int)(b.Height / toMaskY_)));
             }
-            // Parts of one picture (two figures of a drawing) whose boxes overlap or nearly touch are one picture.
+            // Parts of one picture (two figures of a drawing) whose boxes overlap or nearly touch are one picture. Two photographs
+            // that only touch at a corner are not: their common box would be mostly empty paper, with their captions on it.
             int near = (int)(0.01 * image.Width * sx);
             for (bool merged = true; merged;)
             {
@@ -117,7 +141,8 @@ internal static class Halftones
                     {
                         OcrRect a = parts[i];
                         OcrRect c = parts[j];
-                        if (a.Left - near < c.Right && c.Left - near < a.Right && a.Top - near < c.Bottom && c.Top - near < a.Bottom)
+                        if (a.Left - near < c.Right && c.Left - near < a.Right && a.Top - near < c.Bottom && c.Top - near < a.Bottom &&
+                            Area(Union(new[] { a, c })) <= 1.3 * (Area(a) + Area(c)))
                         {
                             parts[i] = Union(new[] { a, c });
                             parts.RemoveAt(j);
@@ -130,6 +155,21 @@ internal static class Halftones
         }
 
         public List<OcrRect> Regions { get; } = new();
+
+        // The pixels of the halftone in the box (in the pixels of the page), counted in the mask.
+        public long Count(OcrRect box)
+        {
+            if (mask_ == null)
+            {
+                return 0;
+            }
+            int x = Math.Max(0, (int)(box.Left * toMaskX_));
+            int y = Math.Max(0, (int)(box.Top * toMaskY_));
+            int w = Math.Min(mask_.Width - x, Math.Max(1, (int)(box.Width * toMaskX_)));
+            int h = Math.Min(mask_.Height - y, Math.Max(1, (int)(box.Height * toMaskY_)));
+            Pix? clip = w > 0 && h > 0 ? mask_.ClipRectangle(Box.Create(x, y, w, h), out _) : null;
+            return clip?.CountPixels(null) ?? 0;
+        }
 
         // Half or more of the box (in the pixels of the page) lies on the halftone.
         public bool Covers(OcrRect box)
@@ -164,6 +204,8 @@ internal static class Halftones
         return w > 0 && h > 0 && 2 * w * h >= (long)a.Width * a.Height;
     }
 
+    private static double Area(OcrRect r) => (double)r.Width * r.Height;
+
     private static OcrRect Union(IEnumerable<OcrRect> rects)
     {
         int left = int.MaxValue, top = int.MaxValue, right = int.MinValue, bottom = int.MinValue;
@@ -176,6 +218,9 @@ internal static class Halftones
         }
         return new OcrRect(left, top, right - left, bottom - top);
     }
+
+    private static bool IsPicture(PolyBlockType type) =>
+        type == PolyBlockType.PT_FLOWING_IMAGE || type == PolyBlockType.PT_HEADING_IMAGE || type == PolyBlockType.PT_PULLOUT_IMAGE;
 
     private static bool IsText(PolyBlockType type) =>
         type == PolyBlockType.PT_FLOWING_TEXT || type == PolyBlockType.PT_HEADING_TEXT || type == PolyBlockType.PT_PULLOUT_TEXT ||

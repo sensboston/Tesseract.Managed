@@ -3,10 +3,12 @@
 // pages come back as JSON. The server is Tesseract.Managed.Reader.Server: the same engine with the same options.
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Net;
 using System.Net.Http;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Threading;
@@ -25,6 +27,23 @@ public interface IRemoteOcr
     /// <summary>Detects the language among the candidates from a few page images.</summary>
     Task<LanguageDetectionResult> DetectAsync(IReadOnlyList<byte[]> images, IReadOnlyList<string> candidates, bool best,
                                               CancellationToken token);
+
+    // The books of the server: it keeps the file under its SHA-256 and recognizes it to the end, also when the page is closed.
+
+    /// <summary>The book with this SHA-256, or null when the server does not have it.</summary>
+    Task<ServerBook?> GetBookAsync(string id, CancellationToken token);
+
+    /// <summary>Sends the file of a book; the server checks it against the SHA-256.</summary>
+    Task<ServerBook> AddBookAsync(string id, string path, CancellationToken token);
+
+    /// <summary>Starts or extends the recognition of a book.</summary>
+    Task<ServerBook> RecognizeBookAsync(string id, ServerRecognition request, CancellationToken token);
+
+    /// <summary>Stops the recognition of a book; the recognized pages stay.</summary>
+    Task StopBookAsync(string id);
+
+    /// <summary>The recognized pages among the asked ones (50 at most), by page number.</summary>
+    Task<Dictionary<int, OcrPage>> BookPagesAsync(string id, IReadOnlyList<int> pages, CancellationToken token);
 }
 
 /// <summary>The client of Tesseract.Managed.Reader.Server.</summary>
@@ -96,6 +115,69 @@ public sealed class RemoteOcrClient : IRemoteOcr
                ?? throw new HttpRequestException("The server sent no result.");
     }
 
+    public async Task<ServerBook?> GetBookAsync(string id, CancellationToken token)
+    {
+        using HttpResponseMessage response = await http_.GetAsync($"api/books/{id}", token);
+        if (response.StatusCode == HttpStatusCode.NotFound)
+        {
+            return null;
+        }
+        await ThrowIfFailedAsync(response, token);
+        return await response.Content.ReadFromJsonAsync(RemoteJson.Default.ServerBook, token);
+    }
+
+    public async Task<ServerBook> AddBookAsync(string id, string path, CancellationToken token)
+    {
+        await using FileStream file = File.OpenRead(path);
+        using var content = new StreamContent(file);
+        content.Headers.ContentType = new MediaTypeHeaderValue("application/octet-stream");
+        using HttpResponseMessage response =
+            await http_.PutAsync($"api/books/{id}?name={Uri.EscapeDataString(Path.GetFileName(path))}", content, token);
+        await ThrowIfFailedAsync(response, token);
+        return await response.Content.ReadFromJsonAsync(RemoteJson.Default.ServerBook, token)
+               ?? throw new HttpRequestException("The server sent no book.");
+    }
+
+    public async Task<ServerBook> RecognizeBookAsync(string id, ServerRecognition request, CancellationToken token)
+    {
+        using HttpResponseMessage response =
+            await http_.PostAsJsonAsync($"api/books/{id}/recognize", request, RemoteJson.Default.ServerRecognition, token);
+        await ThrowIfFailedAsync(response, token);
+        return await response.Content.ReadFromJsonAsync(RemoteJson.Default.ServerBook, token)
+               ?? throw new HttpRequestException("The server sent no book.");
+    }
+
+    public async Task StopBookAsync(string id)
+    {
+        using HttpResponseMessage response = await http_.PostAsync($"api/books/{id}/stop", null);
+        await ThrowIfFailedAsync(response, CancellationToken.None);
+    }
+
+    public async Task<Dictionary<int, OcrPage>> BookPagesAsync(string id, IReadOnlyList<int> pages, CancellationToken token)
+    {
+        using HttpResponseMessage response = await http_.GetAsync($"api/books/{id}/pages?list={string.Join(",", pages)}", token);
+        await ThrowIfFailedAsync(response, token);
+        return await response.Content.ReadFromJsonAsync(RemoteJson.Default.DictionaryInt32OcrPage, token) ?? new();
+    }
+
+    /// <summary>
+    /// The SHA-256 of a file as 64 lowercase hex digits: the id of its book on the server. Read in parts that give the views
+    /// their turn, since the browser has one thread.
+    /// </summary>
+    public static async Task<string> HashAsync(string path, CancellationToken token)
+    {
+        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        await using FileStream file = File.OpenRead(path);
+        var buffer = new byte[1 << 20];
+        int read;
+        while ((read = await file.ReadAsync(buffer, token)) > 0)
+        {
+            hash.AppendData(buffer, 0, read);
+            await Task.Yield();
+        }
+        return Convert.ToHexStringLower(hash.GetHashAndReset());
+    }
+
     private static async Task ThrowIfFailedAsync(HttpResponseMessage response, CancellationToken token)
     {
         if (response.IsSuccessStatusCode)
@@ -103,8 +185,19 @@ public sealed class RemoteOcrClient : IRemoteOcr
             return;
         }
         string text = await response.Content.ReadAsStringAsync(token);
+        // The server explains a refused request in {"error": "..."}.
+        try
+        {
+            if (JsonDocument.Parse(text).RootElement.TryGetProperty("error", out JsonElement error) && error.GetString() is { } message)
+            {
+                text = message;
+            }
+        }
+        catch (JsonException)
+        {
+        }
         throw new HttpRequestException(response.StatusCode == HttpStatusCode.ServiceUnavailable
-                                           ? "The server is busy; try again in a minute, or recognize on this computer (Settings)."
+                                           ? "The server is busy; try again in a minute."
                                            : $"The server answered {(int)response.StatusCode}: {text}");
     }
 }
@@ -116,6 +209,9 @@ public sealed class RemoteOcrClient : IRemoteOcr
 [JsonSourceGenerationOptions(JsonSerializerDefaults.Web, IncludeFields = true, UseStringEnumConverter = true)]
 [JsonSerializable(typeof(OcrPage))]
 [JsonSerializable(typeof(LanguageDetectionResult))]
+[JsonSerializable(typeof(ServerBook))]
+[JsonSerializable(typeof(ServerRecognition))]
+[JsonSerializable(typeof(Dictionary<int, OcrPage>))]
 public sealed partial class RemoteJson : JsonSerializerContext
 {
 }

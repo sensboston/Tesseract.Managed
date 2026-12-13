@@ -118,6 +118,15 @@ public sealed class BookSession : IDisposable
     /// <summary>The languages that the results were recognized with.</summary>
     public string ResultLanguages { get; set; } = "";
 
+    /// <summary>
+    /// Browser only: the id of the book on the server of the site (the SHA-256 of its file), being computed; null when the
+    /// book is not one file. The server recognizes such a book to the end, also when the page is closed.
+    /// </summary>
+    public Task<string?>? ServerId { get; set; }
+
+    /// <summary>The file of the book when it is one file (PDF, DjVu, one image), for the server.</summary>
+    public string? FilePath { get; set; }
+
     /// <summary>Holds the thumbnails back (true) or lets them go on (false); from any thread.</summary>
     public void PauseThumbnails(bool pause) => thumbnailsPaused_ = pause;
 

@@ -90,24 +90,15 @@ public sealed class SettingsDialog : Dialog
                 },
             },
         };
-        // The browser recognizes on the server only (its .NET has one thread): the choice and the threads are for the desktop.
-        if (OperatingSystem.IsBrowser())
-        {
-            panel.Children.Remove(threadsTitle);
-            panel.Children.Remove(threadsRow);
-        }
-        else if (App.RemoteOcr != null)
+        // The settings are for the desktop apps: the site always recognizes on its server with the fast models.
+        if (App.RemoteOcr != null)
         {
             panel.Children.Insert(0, server_);
             panel.Children.Insert(0, new TextBlock { Text = "Where to recognize", FontWeight = Avalonia.Media.FontWeight.SemiBold });
         }
-        // In the browser the models come from the site (fast with the page, best when chosen), so there is no folder to choose.
-        if (!OperatingSystem.IsBrowser())
-        {
-            panel.Children.Insert(0, found_);
-            panel.Children.Insert(0, FolderRow(browse));
-            panel.Children.Insert(0, new TextBlock { Text = "Models (tessdata folder)", FontWeight = Avalonia.Media.FontWeight.SemiBold });
-        }
+        panel.Children.Insert(0, found_);
+        panel.Children.Insert(0, FolderRow(browse));
+        panel.Children.Insert(0, new TextBlock { Text = "Models (tessdata folder)", FontWeight = Avalonia.Media.FontWeight.SemiBold });
         Content = panel;
         Refresh();
     }
@@ -123,16 +114,11 @@ public sealed class SettingsDialog : Dialog
     private void Refresh()
     {
         string dir = folder_.Text ?? "";
-        bool both = OperatingSystem.IsBrowser() || ModelFolder.HasBothKinds(dir);
+        bool both = ModelFolder.HasBothKinds(dir);
         fast_.IsEnabled = both;
         best_.IsEnabled = both;
         kindNote_.Text = both ? "" : "The folder has one kind of models only, so this choice does not apply. To choose, put the " +
                                      "folders tessdata_fast and tessdata_best into it.";
-        if (OperatingSystem.IsBrowser())
-        {
-            kindNote_.Text = "The pages are recognized on the server of this site; the best models are slower and a little more accurate.";
-            return;
-        }
         string? models = ModelFolder.Resolve(dir, best_.IsChecked == true);
         if (models == null)
         {

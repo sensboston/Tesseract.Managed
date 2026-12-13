@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 using Leptonica;
+using Tesseract.Managed.Reader.Document;
 using Tesseract.Managed.Reader.Import;
 
 namespace Tesseract.Managed.Reader.Ocr;
@@ -23,10 +24,12 @@ public static class Recognizer
     /// <see cref="OperationCanceledException"/>. Pages that are done keep their results.
     /// <paramref name="onProgress"/>, if given, receives the page index and its progress, 0 to 100, from a worker thread:
     /// 0 when the page starts, then the progress of the engine.
+    /// <paramref name="model"/>, the model of the pool, if given, also reads the big lone characters that the layout misses
+    /// (see <see cref="LoneGlyphs"/>).
     /// </summary>
     public static async Task RunAsync(IPageSource source, IReadOnlyList<int> pages, OcrEnginePool pool,
                                       Action<PageOutcome> onPage, CancellationToken cancellationToken,
-                                      Action<int, int>? onProgress = null)
+                                      Action<int, int>? onProgress = null, OcrModel? model = null)
     {
         var options = new ParallelOptions
         {
@@ -35,12 +38,12 @@ public static class Recognizer
         };
         await Parallel.ForEachAsync(pages, options, async (index, token) =>
         {
-            onPage(await RecognizePageAsync(source, index, pool, onProgress, token).ConfigureAwait(false));
+            onPage(await RecognizePageAsync(source, index, pool, onProgress, model, token).ConfigureAwait(false));
         }).ConfigureAwait(false);
     }
 
     private static async Task<PageOutcome> RecognizePageAsync(IPageSource source, int index, OcrEnginePool pool,
-                                                              Action<int, int>? onProgress, CancellationToken token)
+                                                              Action<int, int>? onProgress, OcrModel? model, CancellationToken token)
     {
         var clock = System.Diagnostics.Stopwatch.StartNew();
         try
@@ -49,6 +52,10 @@ public static class Recognizer
             Pix image = await Task.Run(() => source.GetPage(index), token).ConfigureAwait(false);
             IProgress<int>? progress = onProgress == null ? null : new DirectProgress(value => onProgress(index, value));
             OcrPage page = await pool.RecognizeAsync(image, progress, token).ConfigureAwait(false);
+            if (model != null)
+            {
+                page = LoneGlyphs.Add(page, image, model);
+            }
             return new PageOutcome(index, page, null, clock.Elapsed);
         }
         catch (ImportException e)

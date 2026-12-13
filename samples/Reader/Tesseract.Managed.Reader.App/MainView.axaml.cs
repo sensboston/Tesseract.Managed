@@ -596,7 +596,10 @@ public partial class MainView : UserControl, IDialogHost
         {
             overlay_.SetBlocks(null, 0, 0);
             ShowContent(-1, null);
-            pageInfo_.Text = $"Page {index + 1}: not recognized yet";
+            string? error = book_?.Items[index].Error;
+            pageInfo_.Text = error == null
+                ? $"Page {index + 1}: not recognized yet"
+                : $"Page {index + 1}: the recognition failed: {error}";
         }
     }
 
@@ -745,8 +748,9 @@ public partial class MainView : UserControl, IDialogHost
     // The pages sent to the server at the same time: one waits in its queue while another is recognized.
     private const int ServerRequests = 3;
 
-    // The server to recognize on, or null to recognize here.
-    private IRemoteOcr? Server => settings_.UseServer ? App.RemoteOcr : null;
+    // The server to recognize on, or null to recognize here. The browser always recognizes on the server of the site: its
+    // .NET has one thread, which the recognition would keep from the views for many seconds a page.
+    private IRemoteOcr? Server => settings_.UseServer || OperatingSystem.IsBrowser() ? App.RemoteOcr : null;
 
     // The pages go to the server as greyscale JPEG; the recognized pages come back like the ones of the engines here.
     private static Task RecognizeOnServerAsync(IRemoteOcr server, BookSession book, IReadOnlyList<int> pages,
@@ -765,26 +769,9 @@ public partial class MainView : UserControl, IDialogHost
             }
             catch (Exception e) when (e is not OperationCanceledException)
             {
-                onOutcome(new PageOutcome(index, null, e.Message, watch.Elapsed));
+                onOutcome(new PageOutcome(index, null, $"{e.GetType().Name}: {e.Message}", watch.Elapsed));
             }
         });
-    }
-
-    // The browser downloads the best models when they are chosen; the fast ones come with the page.
-    private async Task PrepareModelsAsync()
-    {
-        // The server has its own models.
-        if (App.FetchModels != null && settings_.UseBestModels && Server == null)
-        {
-            try
-            {
-                await App.FetchModels(true, text => status_.Text = text);
-            }
-            catch (Exception e) when (e is not OperationCanceledException)
-            {
-                await ShowErrorAsync("Models", "The best models could not be downloaded: " + e.Message);
-            }
-        }
     }
 
     private IReadOnlyList<string> InstalledLanguages()
@@ -807,7 +794,6 @@ public partial class MainView : UserControl, IDialogHost
     private async Task ShowSettingsAsync()
     {
         await ShowDialogAsync(new SettingsDialog(settings_));
-        await PrepareModelsAsync();
         UpdateHint();
         FillLanguageBox();
         UpdateLanguageText();
@@ -1001,7 +987,6 @@ public partial class MainView : UserControl, IDialogHost
     private async Task<bool> RecognizeAllAsync(bool withPdf = false)
     {
         BookSession? book = book_;
-        await PrepareModelsAsync();
         string? folder = settings_.ResolveModelFolder();
         if (book == null)
         {
@@ -1095,7 +1080,14 @@ public partial class MainView : UserControl, IDialogHost
                 Dispatcher.UIThread.Post(() => PageDone(book, outcome, count, total, clock.Elapsed));
             }
 
+            // The thumbnails of the browser wait meanwhile: the recognition reads every page and makes them anyway.
+            book.Recognizing = true;
+            App.KeepAwake?.Invoke(true);
             IRemoteOcr? remote = Server;
+            if (remote == null && OperatingSystem.IsBrowser())
+            {
+                throw new InvalidOperationException("The recognition server of the site does not answer. Try again later.");
+            }
             int threads;
             if (remote != null)
             {
@@ -1114,18 +1106,6 @@ public partial class MainView : UserControl, IDialogHost
                 // The enhanced mode: pages above 300 ppi are read at 300, on a clean background.
                 var options = OcrOptions.Enhanced with { Outputs = withPdf ? OcrOutputs.Text | OcrOutputs.Pdf : OcrOutputs.Text };
                 int pageThreads = settings_.Threads;
-                if (OperatingSystem.IsBrowser() && pageThreads == 0)
-                {
-                    // In the browser a page takes about ten times as long as on the desktop. One page per core would show the
-                    // first results only after a long wait; a quarter of the cores take pages, and the lines of each page are
-                    // recognized on the other cores (lstm_parallel_lines), so the first pages come several times sooner.
-                    pageThreads = Math.Max(1, Environment.ProcessorCount / 4);
-                    var variables = new Dictionary<string, string>(options.Variables)
-                    {
-                        ["lstm_parallel_lines"] = Math.Max(1, Environment.ProcessorCount / pageThreads).ToString(CultureInfo.InvariantCulture),
-                    };
-                    options = options with { Variables = variables };
-                }
                 using var pool = new OcrEnginePool(model, options, pageThreads);
                 threads = pool.MaxDegreeOfParallelism;
 
@@ -1160,6 +1140,8 @@ public partial class MainView : UserControl, IDialogHost
         }
         finally
         {
+            book.Recognizing = false;
+            App.KeepAwake?.Invoke(false);
             shadeTimer?.Stop();
             recognizeCancel_?.Dispose();
             recognizeCancel_ = null;
@@ -1272,6 +1254,7 @@ public partial class MainView : UserControl, IDialogHost
         PageItem item = book.Items[outcome.Index];
         item.Remaining = 0;
         item.Running = false;
+        item.Error = outcome.Page == null ? outcome.Error : null;
         if (outcome.Page != null)
         {
             item.Status = $"{outcome.Page.MeanConfidence:0}%";
@@ -1286,9 +1269,9 @@ public partial class MainView : UserControl, IDialogHost
         {
             item.Status = "error";
             item.StatusBrush = Brushes.IndianRed;
-            if (thumbs_.SelectedItem is PageItem { } selected && selected.Index == outcome.Index)
+            if (outcome.Index == shownPage_)
             {
-                pageInfo_.Text = outcome.Error;
+                pageInfo_.Text = $"Page {outcome.Index + 1}: the recognition failed: {outcome.Error}";
             }
         }
         progress_.Value = 100.0 * done / total;

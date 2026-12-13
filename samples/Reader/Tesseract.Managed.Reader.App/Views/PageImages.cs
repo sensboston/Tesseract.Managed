@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Threading;
+using System.Threading.Tasks;
 using Avalonia.Media.Imaging;
 using Avalonia.Threading;
 using Leptonica;
@@ -14,7 +15,8 @@ public sealed record PageBitmap(WriteableBitmap Bitmap, int ImageWidth, int Imag
 /// <summary>
 /// The page images for the viewer, made on a thread of their own: the page that was asked for first, then its neighbours,
 /// so that the next page is usually ready before it is clicked. The thread does not use the thread pool, which is busy
-/// while the book is recognized. The last pages are kept as bitmaps. A page larger than <see cref="MaxSide"/> pixels is
+/// while the book is recognized. The browser has one thread: there the pages are made on it, in turns with the rest of the
+/// work. The last pages are kept as bitmaps. A page larger than <see cref="MaxSide"/> pixels is
 /// shown reduced (an A4 page at 600 ppi is 7000 pixels high), which is more than the screen needs even when zoomed.
 /// </summary>
 public sealed class PageImages : IDisposable
@@ -28,7 +30,8 @@ public sealed class PageImages : IDisposable
     private readonly LinkedList<(int Index, PageBitmap Page)> cache_ = new();
     private readonly object lock_ = new();
     private readonly AutoResetEvent signal_ = new(false);
-    private readonly Thread thread_;
+    private readonly Thread? thread_;
+    private bool running_;
     private readonly Dictionary<int, string> failed_ = new();
     private int wanted_ = -1;
     private volatile bool stop_;
@@ -48,8 +51,11 @@ public sealed class PageImages : IDisposable
         count_ = count;
         isShown_ = isShown;
         busy_ = busy;
-        thread_ = new Thread(Run) { IsBackground = true, Name = "Page images" };
-        thread_.Start();
+        if (!OperatingSystem.IsBrowser())
+        {
+            thread_ = new Thread(Run) { IsBackground = true, Name = "Page images" };
+            thread_.Start();
+        }
     }
 
     /// <summary>On the UI thread: a page that was asked for is ready.</summary>
@@ -93,7 +99,47 @@ public sealed class PageImages : IDisposable
         {
             wanted_ = index;
         }
-        signal_.Set();
+        if (thread_ != null)
+        {
+            signal_.Set();
+        }
+        else if (!running_)
+        {
+            _ = RunInTurnsAsync();
+        }
+    }
+
+    // The browser: the same order as Run, with a pause before each page for the clicks and the drawing.
+    private async Task RunInTurnsAsync()
+    {
+        running_ = true;
+        try
+        {
+            int wanted;
+            do
+            {
+                wanted = wanted_;
+                foreach (int index in new[] { wanted, wanted + 1, wanted - 1, wanted + 2 })
+                {
+                    await Task.Delay(index == wanted ? 1 : 50);
+                    if (stop_ || wanted_ != wanted)
+                    {
+                        break;
+                    }
+                    if (index < 0 || index >= count_ || Contains(index))
+                    {
+                        continue;
+                    }
+                    // One thread: nothing else reads a page meanwhile, so the thumbnails need no pause (busy).
+                    Load(index, index == wanted);
+                }
+            }
+            while (!stop_ && wanted_ != wanted);
+        }
+        finally
+        {
+            running_ = false;
+        }
     }
 
     private void Run()
@@ -228,6 +274,9 @@ public sealed class PageImages : IDisposable
     public void Dispose()
     {
         stop_ = true;
-        signal_.Set();
+        if (thread_ != null)
+        {
+            signal_.Set();
+        }
     }
 }

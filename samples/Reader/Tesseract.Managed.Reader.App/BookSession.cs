@@ -45,6 +45,9 @@ public sealed class PageItem : INotifyPropertyChanged
         set => Set(ref status_, value, nameof(Status));
     }
 
+    /// <summary>Why the recognition of the page failed, or null; shown when the page is chosen.</summary>
+    public string? Error { get; set; }
+
     public IBrush StatusBrush
     {
         get => statusBrush_;
@@ -115,18 +118,24 @@ public sealed class BookSession : IDisposable
     /// <summary>The languages that the results were recognized with.</summary>
     public string ResultLanguages { get; set; } = "";
 
-    /// <summary>
-    /// Makes the thumbnails one after the other on a thread of its own (the thread pool is busy while the book is recognized)
-    /// and sets them on the items. Pages that were read for another reason already have theirs.
-    /// </summary>
     /// <summary>Holds the thumbnails back (true) or lets them go on (false); from any thread.</summary>
     public void PauseThumbnails(bool pause) => thumbnailsPaused_ = pause;
 
     private volatile bool thumbnailsPaused_;
 
+    /// <summary>
+    /// Makes the thumbnails one after the other and sets them on the items. Pages that were read for another reason already
+    /// have theirs. On the desktop a thread of its own does it (the thread pool is busy while the book is recognized); the
+    /// browser has one thread, so there the pages are taken in turns with the rest of the work of the page.
+    /// </summary>
     public void StartThumbnails()
     {
         CancellationToken token = thumbnailsCancel_.Token;
+        if (OperatingSystem.IsBrowser())
+        {
+            _ = MakeThumbnailsInTurnsAsync(token);
+            return;
+        }
         var thread = new Thread(() =>
         {
             // Below the page view: the page that the user clicked comes first.
@@ -142,22 +151,51 @@ public sealed class BookSession : IDisposable
                 {
                     return;
                 }
-                if (Volatile.Read(ref thumbnailStarted_[item.Index]) != 0)
-                {
-                    continue;
-                }
-                try
-                {
-                    Source.GetPage(item.Index);
-                }
-                catch (Exception e) when (e is ImportException or InvalidOperationException)
-                {
-                    Dispatcher.UIThread.Post(() => item.Status = "no image");
-                }
+                MakeThumbnailOf(item);
             }
         })
         { IsBackground = true, Name = "Thumbnails" };
         thread.Start();
+    }
+
+    // The browser: one page, then a pause for the clicks, the drawing and the answers of the server.
+    private async Task MakeThumbnailsInTurnsAsync(CancellationToken token)
+    {
+        foreach (PageItem item in Items)
+        {
+            await Task.Delay(ThumbnailPause, CancellationToken.None);
+            // While the viewer or the recognition reads pages, the thumbnails wait (the recognition makes them anyway).
+            while ((thumbnailsPaused_ || Recognizing) && !token.IsCancellationRequested)
+            {
+                await Task.Delay(100, CancellationToken.None);
+            }
+            if (token.IsCancellationRequested)
+            {
+                return;
+            }
+            MakeThumbnailOf(item);
+        }
+    }
+
+    private const int ThumbnailPause = 30;
+
+    /// <summary>True while the book is recognized; set by the view.</summary>
+    public bool Recognizing { get; set; }
+
+    private void MakeThumbnailOf(PageItem item)
+    {
+        if (Volatile.Read(ref thumbnailStarted_[item.Index]) != 0)
+        {
+            return;
+        }
+        try
+        {
+            Source.GetPage(item.Index);
+        }
+        catch (Exception e) when (e is ImportException or InvalidOperationException)
+        {
+            Dispatcher.UIThread.Post(() => item.Status = "no image");
+        }
     }
 
     private void MakeThumbnail(int index, Pix page)

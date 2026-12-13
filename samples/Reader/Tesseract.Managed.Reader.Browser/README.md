@@ -4,21 +4,19 @@ The Reader compiled to WebAssembly: the same views as the desktop app (`../Tesse
 Live at [freeocr.app](https://freeocr.app). This head only does what a browser needs:
 
 - the settings in the local storage of the page;
-- the fast models of English, Russian and Spanish fetched from `models/fast/` of the site at start; the best ones (the
-  default) from `models/best/` when the pages are recognized in the browser;
+- the fast models of English, Russian and Spanish fetched from `models/fast/` of the site at start: they tell which languages
+  there are;
 - a picked file has no path in a browser, so it is copied into the memory file system of the page; an export is written there
   and then handed to the browser's save dialog (`../Tesseract.Managed.Reader.App/Import/LocalFiles.cs`);
-- the recognition server of the site (`../Tesseract.Managed.Reader.Server`, behind `/api/`) when there is one: then only the
-  page images go there, as greyscale JPEG, and the recognized pages come back. Without it the pages are recognized in the
-  browser on all cores (.NET threads on web workers), several times slower than on the desktop.
+- the pages are recognized by the server of the site (`../Tesseract.Managed.Reader.Server`, behind `/api/`): only the page
+  images go there (one bit pages as PNG, the rest as greyscale JPEG), and the recognized pages come back.
 
 Things learned on the way (Avalonia 12.1, .NET 10):
 
-- The threads of .NET need a cross-origin isolated page: the site must send `Cross-Origin-Opener-Policy: same-origin` and
-  `Cross-Origin-Embedder-Policy: require-corp`. Without them the threaded runtime does not start at all.
-- Only the AOT build works with threads; the interpreter with threads hangs. The AOT build takes 10 to 25 minutes.
-- With threads the dispatcher of Avalonia runs on a web worker and, when idle, does not wake up for clicks; a timer on the UI
-  thread keeps it awake (`Program.cs`).
+- .NET in the page runs on one thread. With .NET threads (web workers) the pages were recognized in the browser too, but in
+  a long book the stop-the-world garbage collection of the browser runtime could wait forever for one thread, and the whole
+  page froze. So the views, the thumbnails and the page images take turns on the one thread, and nothing waits blocking.
+- The page images are still decoded here (PDF, DjVu, JPEG 2000): the published app is AOT compiled (10 to 25 minutes).
 - The browser build of .NET has no Brotli, in which the language identification (Lingua) keeps its statistics, and no
   culture data (InvariantGlobalization): the language is told by the dictionaries of the models there, and the language names
   come from a table (`Views/LanguageNames.cs`).
@@ -30,5 +28,5 @@ tools/publish-web.sh                                   # artifacts/web: the app,
 DEPLOY=user@host:/var/www/site/dir tools/publish-web.sh   # and copy it to a web server
 ```
 
-Any static file server works if it sends the two headers above; `?open=samples/phototest.tif` opens a file of the site at
-start.
+Any static file server works, with the recognition server behind `/api/`; `?open=samples/phototest.tif` opens a file of the
+site at start.

@@ -1,9 +1,10 @@
 <Project Sdk="Microsoft.NET.Sdk.WebAssembly">
 
-  <!-- Tesseract.Managed Reader in the browser (freeocr.app): the same views as the desktop head, the OCR runs in the browser
-       on all cores (.NET threads on web workers, which need a page served with the COOP/COEP headers). The fast models of
-       English, Russian and Spanish are fetched from models/fast/ next to the page at start, the best ones from models/best/
-       when chosen in Settings. Publish: dotnet publish -c Release (AOT compiled; needs the wasm-tools workload). -->
+  <!-- Tesseract.Managed Reader in the browser (freeocr.app): the same views as the desktop head; the pages are recognized by
+       the server of the site (Tesseract.Managed.Reader.Server behind /api/). .NET in the page has one thread: with .NET
+       threads the garbage collector of the browser runtime could stop all of them for good in a long book. The fast models
+       of English, Russian and Spanish are fetched from models/fast/ next to the page at start (they tell the languages).
+       Publish: dotnet publish -c Release (AOT compiled; needs the wasm-tools workload). -->
   <PropertyGroup>
     <TargetFramework>net10.0-browser</TargetFramework>
     <OutputType>Exe</OutputType>
@@ -16,13 +17,12 @@
     <WarningsNotAsErrors>$(WarningsNotAsErrors);IL2104;IL2026;IL2072;IL2075;IL2087;IL3050;IL3053</WarningsNotAsErrors>
   </PropertyGroup>
 
-  <!-- Interpreted .NET is far too slow for OCR, and with threads it is not reliable: the published app is AOT compiled and
-       multithreaded. -->
+  <!-- The pages are still decoded here (PDF, DjVu, JPEG 2000), which interpreted .NET does slowly: the published app is AOT
+       compiled. -->
   <PropertyGroup Condition="'$(Configuration)' == 'Release'">
     <RunAOTCompilation>true</RunAOTCompilation>
-    <WasmEnableThreads>true</WasmEnableThreads>
   </PropertyGroup>
-  <!-- Debug: interpreted and single threaded, quick to build for work on the views (the OCR is slow then). -->
+  <!-- Debug: interpreted, quick to build for work on the views. -->
 
   <!-- ILGPU (a dependency of Leptonica.Managed, never used here: the GPU mode is CpuOnly) is big and slow to AOT compile;
        it stays interpreted. -->

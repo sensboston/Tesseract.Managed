@@ -17,17 +17,11 @@ public partial class App : Application
     /// <summary>Makes the main window of the desktop head around a <see cref="MainView"/>; set by the desktop program.</summary>
     public static Func<StartupOptions, Window>? CreateMainWindow { get; set; }
 
-    /// <summary>
-    /// Downloads models that are not there yet (browser: the best ones, on demand), reporting the progress as text; null on the
-    /// desktop, where the models are files next to the program.
-    /// </summary>
-    public static Func<bool, Action<string>, System.Threading.Tasks.Task>? FetchModels { get; set; }
+    /// <summary>Keeps the screen on (true) or lets it go dark (false) while a book is recognized (browser head); null otherwise.</summary>
+    public static Action<bool>? KeepAwake { get; set; }
 
-    /// <summary>A server that can recognize instead of this machine (browser head, when its site has one); null otherwise.</summary>
+    /// <summary>The server that recognizes the pages (browser head: the server of the site); null otherwise.</summary>
     public static Remote.IRemoteOcr? RemoteOcr { get; set; }
-
-    /// <summary>Called on the UI thread once the view is the page (browser head).</summary>
-    public static Action? ViewStarted { get; set; }
 
     public override void Initialize() => AvaloniaXamlLoader.Load(this);
 
@@ -41,7 +35,6 @@ public partial class App : Application
         {
             // The browser: the view is the whole page.
             single.MainView = new MainView(Options);
-            ViewStarted?.Invoke();
         }
         base.OnFrameworkInitializationCompleted();
     }

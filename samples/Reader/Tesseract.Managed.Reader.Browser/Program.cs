@@ -4,13 +4,13 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Net.Http;
 using System.Runtime.InteropServices.JavaScript;
 using System.Runtime.Versioning;
 using System.Threading.Tasks;
 using Avalonia;
 using Avalonia.Browser;
-using Avalonia.Threading;
 using Leptonica;
 using Tesseract.Managed.Reader.Remote;
 using Tesseract.Managed.Reader.Settings;
@@ -33,32 +33,31 @@ internal static partial class Program
         AppSettings.TextStore = (() => GetItem(SettingsKey), json => SetItem(SettingsKey, json));
 
         // The fast models go where the desktop app has its models: tessdata/fast next to the program (here: in the memory file
-        // system of the page). Then the settings and the views find them the same way.
+        // system of the page). Then the settings and the views find them the same way: they tell which languages there are.
         Uri site = new(PageUrl());
         await FetchAsync(site, "fast", Report);
-        App.FetchModels = (best, report) => FetchAsync(site, best ? "best" : "fast", report);
 
-        // The site may also have the recognition server (Tesseract.Managed.Reader.Server behind /api/): much faster than the
-        // browser. Without it, or when the user turns it off in Settings, the pages are recognized here.
+        // The pages are recognized by the server of the site (Tesseract.Managed.Reader.Server behind /api/). .NET in the page
+        // has one thread: a page recognized here would keep the views from the clicks for many seconds.
+        App.KeepAwake = KeepAwake;
         var server = new RemoteOcrClient(site);
         if (await server.IsAvailableAsync())
         {
             App.RemoteOcr = server;
         }
 
-        // ?open=<address of a file on the site>: opens it at start (a sample book, and the automatic check of the page).
+        // ?open=<address of a file on the site>: opens it at start (a sample book, and the automatic check of the page);
+        // &recognize also recognizes it, like --recognize of the desktop app.
         string? open = OpenParameter(site);
         if (open != null)
         {
             string path = Path.Combine(Path.GetTempPath(), Path.GetFileName(new Uri(open).LocalPath));
             using var http = new HttpClient();
             await File.WriteAllBytesAsync(path, await http.GetByteArrayAsync(open));
-            App.Options = new StartupOptions { Paths = { path } };
+            bool recognize = site.Query.TrimStart('?').Split('&').Contains("recognize");
+            App.Options = StartupOptions.Parse(recognize ? new[] { path, "--recognize" } : new[] { path });
         }
 
-        // With .NET threads the dispatcher of Avalonia (12.1) runs on a web worker and, idle, does not wake up for the clicks
-        // and keys on its own: they wait until some other work comes. A timer on the UI thread keeps it awake.
-        App.ViewStarted = () => new DispatcherTimer(TimeSpan.FromMilliseconds(50), DispatcherPriority.Background, static (_, _) => { }).Start();
         RemoveLoading();
         await AppBuilder.Configure<App>().WithInterFont().StartBrowserAppAsync("out");
     }
@@ -113,6 +112,9 @@ internal static partial class Program
 
     [JSImport("globalThis.readerPageUrl")]
     private static partial string PageUrl();
+
+    [JSImport("globalThis.readerKeepAwake")]
+    private static partial void KeepAwake(bool on);
 
     [JSImport("globalThis.readerRemoveLoading")]
     private static partial void RemoveLoading();

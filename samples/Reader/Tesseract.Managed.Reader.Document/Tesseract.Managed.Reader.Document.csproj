@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
-  <!-- The document model, the builder (OcrPage -> Book) and the exporters (FB2, EPUB, DOCX) of the Reader sample. No UI. -->
+  <!-- The document model, the builder (OcrPage -> Book) and the exporters (FB2, EPUB, DOCX) of the Reader sample, and the
+       import of PDF, DjVu and image files. No UI: the app and the server both use it. -->
   <PropertyGroup>
     <TargetFrameworks>net8.0;net10.0</TargetFrameworks>
     <RootNamespace>Tesseract.Managed.Reader.Document</RootNamespace>
@@ -12,6 +13,8 @@
     <PackageReference Include="SearchPioneer.Lingua" />
     <PackageReference Include="Leptonica.Managed" />
     <PackageReference Include="PdfPig" />
+    <PackageReference Include="PdfPig.Filters.Jbig2.PdfboxJbig2" />
+    <PackageReference Include="OfficeIMO.DjVu" />
   </ItemGroup>
 
   <ItemGroup>

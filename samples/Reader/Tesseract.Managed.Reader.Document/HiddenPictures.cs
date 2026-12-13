@@ -1,7 +1,8 @@
 // The pictures that the engine did not find. Line drawings (thin strokes on white) are often taken for noise by the layout
 // analysis of the engine, and the page then has no image block where the drawing is. The text shows where it was: several
 // lines in a row are narrow and stand at one side of the column, and the other side is empty of text. If that empty strip
-// has ink in the page image, the ink is a picture.
+// has ink in the page image, the ink is a picture. A drawing across the whole column (a chemical formula) leaves a tall gap
+// between two lines of text instead; ink in such a gap is a picture too.
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -17,6 +18,9 @@ internal static class HiddenPictures
 
     // The share of dark pixels in the box of the ink below which the strip is taken for empty (specks of dirt).
     private const double MinInk = 0.01;
+
+    // The height of a gap between lines of text, in lines, from which it may hold a drawing.
+    private const int MinGapLines = 4;
 
     internal static OcrPage Find(OcrPage page, Func<Pix?> getImage)
     {
@@ -80,6 +84,23 @@ internal static class HiddenPictures
             }
             start = end + 1;
         }
+        // The gaps across the column: from the lowest bottom so far to the top of the next line (also on pages of two columns).
+        // The rules that the engine found (over a figure, under the running head) are not ink of a picture.
+        var rules = page.Blocks.Where(b => b.Type is PolyBlockType.PT_HORZ_LINE or PolyBlockType.PT_VERT_LINE).Select(b => b.Bounds).ToList();
+        int lowest = lines[0].Bottom;
+        for (int i = 1; i < lines.Count; i++)
+        {
+            if (lines[i].Top - lowest >= MinGapLines * lineHeight)
+            {
+                var gap = new OcrRect(columnLeft, lowest + 2, column, lines[i].Top - lowest - 4);
+                bool taken = found.Any(f => Overlap(f, gap)) || page.Blocks.Any(b => !IsText(b.Type) && !rules.Contains(b.Bounds) && Overlap(b.Bounds, gap));
+                if (!taken && Ink(getImage(), page, gap, lineHeight, rules) is OcrRect ink)
+                {
+                    found.Add(ink);
+                }
+            }
+            lowest = Math.Max(lowest, lines[i].Bottom);
+        }
         if (found.Count == 0)
         {
             return page;
@@ -93,7 +114,8 @@ internal static class HiddenPictures
     }
 
     // The box of the ink in the strip, in the coordinates of the page; null if there is too little ink for a picture.
-    private static OcrRect? Ink(Pix? image, OcrPage page, OcrRect strip, int lineHeight)
+    // rules: boxes (in the coordinates of the page) whose ink does not count.
+    private static OcrRect? Ink(Pix? image, OcrPage page, OcrRect strip, int lineHeight, IReadOnlyList<OcrRect>? rules = null)
     {
         if (image == null || page.Width <= 0 || page.Height <= 0)
         {
@@ -108,6 +130,18 @@ internal static class HiddenPictures
             return null;
         }
         Pix binary = clip.Depth == 1 ? clip : clip.ConvertTo1(128);
+        foreach (OcrRect r in rules ?? Array.Empty<OcrRect>())
+        {
+            // A little more than the box of the rule (its edges are not always in it), within the strip.
+            int x0 = Math.Max(0, (int)((r.Left - strip.Left) * sx) - 3);
+            int y0 = Math.Max(0, (int)((r.Top - strip.Top) * sy) - 3);
+            int x1 = Math.Min(binary.Width, (int)((r.Right - strip.Left) * sx) + 3);
+            int y1 = Math.Min(binary.Height, (int)((r.Bottom - strip.Top) * sy) + 3);
+            if (x1 > x0 && y1 > y0)
+            {
+                binary.ClearInRect(Box.Create(x0, y0, x1 - x0, y1 - y0));
+            }
+        }
         binary.ClipToForeground(out Pix? ink, out Box? box);
         if (ink == null || box == null)
         {

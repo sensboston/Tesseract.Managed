@@ -7,6 +7,16 @@
 //   POST /api/detect?candidates=eng+rus+spa&best=1     form: the page images ("pages"); answer: the LanguageDetectionResult
 // Without best the best models are used (best=0 for the fast ones).
 //
+// The books (see BookStore): the page sends the whole file once, and the server recognizes it to the end, also when the page
+// is closed. The id of a book is the SHA-256 of the file, so opening the same file again finds it.
+//   GET  /api/books/ID                       answer: the ServerBook, or 404
+//   PUT  /api/books/ID?name=book.pdf         body: the file (100 MB at most); answer: the ServerBook
+//   POST /api/books/ID/recognize             body: the ServerRecognition; answer: the ServerBook
+//   POST /api/books/ID/stop                  answer: the ServerBook
+//   GET  /api/books/ID/pages?list=0,1,2      answer: {"0": OcrPage, ...} for the recognized ones among them (50 at most)
+// The books are kept in a folder ("Books" in the configuration, --Books DIR) that the web server does not serve, and no page
+// links to them: only who has the file can ask for its book.
+//
 // The models are a tessdata folder with fast/ and best/ in it, like next to the desktop Reader ("Models" in the configuration,
 // --Models DIR). The pages are recognized one per processor at a time; the others wait in a short queue, and when it is full the
 // server answers 503, so that a crowd cannot take the machine down. Listens on 127.0.0.1:5080 (nginx in front).
@@ -15,6 +25,7 @@ using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Threading;
 using System.Threading.Tasks;
@@ -22,6 +33,9 @@ using Leptonica;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Http.Features;
+using Microsoft.AspNetCore.Http.Json;
+using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Tesseract;
@@ -31,6 +45,7 @@ WebApplicationBuilder builder = WebApplication.CreateBuilder(args);
 string models = builder.Configuration["Models"] ?? Path.Combine(AppContext.BaseDirectory, "tessdata");
 int workers = Math.Max(1, builder.Configuration.GetValue("Workers", Environment.ProcessorCount));
 int maxWaiting = builder.Configuration.GetValue("MaxWaiting", 12);
+string books = builder.Configuration["Books"] ?? Path.Combine(AppContext.BaseDirectory, "books");
 
 builder.WebHost.ConfigureKestrel(options =>
 {
@@ -47,6 +62,15 @@ LeptGpu.Mode = GpuMode.CpuOnly;
 
 var service = new RecognitionService(models, workers, maxWaiting);
 WebApplication app = builder.Build();
+JsonSerializerOptions json = app.Services.GetRequiredService<IOptions<JsonOptions>>().Value.SerializerOptions;
+var store = new BookStore(books, service, json, workers);
+
+// Nothing here is for search engines.
+app.Use(async (context, next) =>
+{
+    context.Response.Headers["X-Robots-Tag"] = "noindex, nofollow";
+    await next();
+});
 
 app.MapGet("/api/health", () => Results.Ok(new { ok = true, workers }));
 
@@ -70,7 +94,68 @@ app.MapPost("/api/detect", async (HttpRequest request, string candidates, int? b
     return await service.RunAsync(() => service.Detect(images, candidates, best != 0), token);
 });
 
+app.MapGet("/api/books/{id}", (string id) =>
+    BookStore.IsId(id) && store.Get(id) is { } book ? Results.Ok(book) : Results.NotFound());
+
+app.MapPut("/api/books/{id}", async (HttpContext context, string id, string name, CancellationToken token) =>
+{
+    if (!BookStore.IsId(id))
+    {
+        return Results.NotFound();
+    }
+    if (context.Features.Get<IHttpMaxRequestBodySizeFeature>() is { IsReadOnly: false } limit)
+    {
+        limit.MaxRequestBodySize = BookStore.MaxFileSize;
+    }
+    try
+    {
+        return Results.Ok(await store.AddAsync(id, name, context.Request.Body, token));
+    }
+    catch (ArgumentException e)
+    {
+        return Results.BadRequest(new { error = e.Message });
+    }
+});
+
+app.MapPost("/api/books/{id}/recognize", (HttpContext context, string id, ServerRecognition request) =>
+{
+    try
+    {
+        return BookStore.IsId(id) && store.Recognize(id, request, Owner(context)) is { } book ? Results.Ok(book) : Results.NotFound();
+    }
+    catch (ArgumentException e)
+    {
+        return Results.BadRequest(new { error = e.Message });
+    }
+    catch (InvalidOperationException e)
+    {
+        return Results.Json(new { error = e.Message }, statusCode: StatusCodes.Status429TooManyRequests);
+    }
+});
+
+app.MapPost("/api/books/{id}/stop", (string id) =>
+    BookStore.IsId(id) && store.Stop(id) is { } book ? Results.Ok(book) : Results.NotFound());
+
+app.MapGet("/api/books/{id}/pages", (string id, string list) =>
+{
+    if (!BookStore.IsId(id))
+    {
+        return Results.NotFound();
+    }
+    IEnumerable<int> pages = list.Split(',', StringSplitOptions.RemoveEmptyEntries)
+                                 .Select(p => int.TryParse(p, out int n) ? n : -1).Where(n => n >= 0);
+    return Results.Text(store.Pages(id, pages), "application/json");
+});
+
 app.Run();
+
+// The address of the visitor: Cloudflare and nginx are in front and pass it on.
+static string Owner(HttpContext context)
+{
+    string? address = context.Request.Headers["CF-Connecting-IP"].FirstOrDefault()
+                      ?? context.Request.Headers["X-Forwarded-For"].FirstOrDefault()?.Split(',')[0].Trim();
+    return address ?? context.Connection.RemoteIpAddress?.ToString() ?? "";
+}
 
 /// <summary>The models, the engines and the queue.</summary>
 internal sealed class RecognitionService(string models, int workers, int maxWaiting)
@@ -117,17 +202,47 @@ internal sealed class RecognitionService(string models, int workers, int maxWait
 
     public OcrPage Recognize(byte[] image, string languages, bool best, bool pdf)
     {
+        OcrEnginePool pool = Pool(languages, best, pdf);
+        Pix pix = Pix.ReadMem(image);
+        OcrPage page = pool.RecognizeAsync(pix, null, CancellationToken.None).GetAwaiter().GetResult();
+        // The big lone characters (a chapter number) that the layout misses; the Reader uses no symbols, and without them the
+        // answer is a few times shorter.
+        return PageResults.WithoutSymbols(LoneGlyphs.Add(page, pix, Model(Check(languages), best)));
+    }
+
+    /// <summary>The engines for the languages and the kind of models, made on first use.</summary>
+    public OcrEnginePool Pool(string languages, bool best, bool pdf)
+    {
         string key = Check(languages);
-        OcrEnginePool pool = pools_.GetOrAdd((key, best, pdf), k =>
+        return pools_.GetOrAdd((key, best, pdf), k =>
         {
             var options = OcrOptions.Enhanced with { Outputs = k.Pdf ? OcrOutputs.Text | OcrOutputs.Pdf : OcrOutputs.Text };
             // The slots limit the pages in work; each pool may use them all.
             return new OcrEnginePool(Model(k.Languages, k.Best), options, workers);
         });
-        // The Reader uses no symbols; without them the answer is a few times shorter.
-        OcrPage page = pool.RecognizeAsync(new MemoryStream(image), null, CancellationToken.None).GetAwaiter().GetResult();
-        return PageResults.WithoutSymbols(page);
     }
+
+    /// <summary>Recognizes a page of a book in one of the slots, like the pages of /api/ocr (which wait no longer than these).</summary>
+    public async Task<OcrPage> RecognizeAsync(OcrEnginePool pool, string languages, bool best, Func<Pix> page)
+    {
+        await slots_.WaitAsync();
+        try
+        {
+            return await Task.Run(async () =>
+            {
+                Pix image = page();
+                OcrPage result = await pool.RecognizeAsync(image);
+                return PageResults.WithoutSymbols(LoneGlyphs.Add(result, image, Model(Check(languages), best)));
+            });
+        }
+        finally
+        {
+            slots_.Release();
+        }
+    }
+
+    /// <summary>Throws <see cref="ArgumentException"/> unless the languages are installed (three at most).</summary>
+    public void CheckLanguages(string languages) => Check(languages);
 
     public LanguageDetectionResult Detect(IReadOnlyList<byte[]> images, string candidates, bool best)
     {

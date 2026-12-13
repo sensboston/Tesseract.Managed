@@ -1,0 +1,51 @@
+using System.Collections.Generic;
+
+namespace Tesseract.Managed.Reader.Document;
+
+/// <summary>
+/// A book on the recognition server of the site, as the page in the browser sees it. The server keeps the file and the
+/// recognized pages under the SHA-256 of the file, so opening the same file again finds them, and it goes on recognizing
+/// when the page is closed.
+/// </summary>
+public sealed class ServerBook
+{
+    /// <summary>The file name the book was sent with.</summary>
+    public string Name { get; set; } = "";
+
+    /// <summary>The number of pages.</summary>
+    public int Pages { get; set; }
+
+    /// <summary>The languages of the recognized pages, such as "rus+eng"; empty before the first recognition.</summary>
+    public string Languages { get; set; } = "";
+
+    /// <summary>True when the pages are recognized with the best models.</summary>
+    public bool Best { get; set; }
+
+    /// <summary>True while the server recognizes pages of the book.</summary>
+    public bool Running { get; set; }
+
+    /// <summary>The pages (counted from 0) that are recognized.</summary>
+    public List<int> Done { get; set; } = new();
+
+    /// <summary>The pages that failed, with the reason.</summary>
+    public Dictionary<int, string> Errors { get; set; } = new();
+}
+
+/// <summary>What to recognize in a book on the server.</summary>
+public sealed class ServerRecognition
+{
+    /// <summary>The languages, such as "rus+eng". Other languages than those of the recognized pages start the book anew.</summary>
+    public string Languages { get; set; } = "";
+
+    /// <summary>True for the best models; changing the kind also starts the book anew.</summary>
+    public bool Best { get; set; }
+
+    /// <summary>True to make the searchable PDF of the pages too.</summary>
+    public bool Pdf { get; set; }
+
+    /// <summary>
+    /// The pages to recognize (again, when they are done) and no others; null for all the pages that are not done yet, the
+    /// failed ones included.
+    /// </summary>
+    public List<int>? Pages { get; set; }
+}

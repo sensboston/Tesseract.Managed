@@ -5,6 +5,8 @@ using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Net.Http;
+using System.Security.Cryptography;
 using System.Threading;
 using System.Threading.Tasks;
 using Avalonia;
@@ -486,6 +488,13 @@ public partial class MainView : UserControl, IDialogHost
                 item.PropertyChanged += OnItemChanged;
             }
             book_.StartThumbnails();
+            // The site keeps a book of one file with its recognized pages: opening the same file again brings them back.
+            if (OperatingSystem.IsBrowser() && Server is { } server && paths.Count == 1 && File.Exists(paths[0]))
+            {
+                book_.FilePath = paths[0];
+                book_.ServerId = HashOrNullAsync(paths[0]);
+                _ = FollowServerBookAsync(book_, server);
+            }
             SetHostTitle($"{source.Name} - Tesseract.Managed Reader");
             status_.Text = $"{source.Description}";
             UpdateLanguageText();
@@ -758,6 +767,156 @@ public partial class MainView : UserControl, IDialogHost
     // The desktop apps follow the settings.
     private bool UseBestModels => settings_.UseBestModels && !OperatingSystem.IsBrowser();
 
+    // The SHA-256 of the file of the book, or null when it cannot be read.
+    private static async Task<string?> HashOrNullAsync(string path)
+    {
+        try
+        {
+            return await RemoteOcrClient.HashAsync(path, CancellationToken.None);
+        }
+        catch (Exception e) when (e is IOException or CryptographicException or PlatformNotSupportedException)
+        {
+            Console.Error.WriteLine($"No server book: {e.Message}");
+            return null;
+        }
+    }
+
+    // A book that the server has (the same file was opened before): its recognized pages come back, and when the server is
+    // still at work a run follows it, as if it had been started here.
+    private async Task FollowServerBookAsync(BookSession book, IRemoteOcr server)
+    {
+        string? id = book.ServerId == null ? null : await book.ServerId;
+        if (id == null)
+        {
+            return;
+        }
+        ServerBook? known;
+        try
+        {
+            known = await server.GetBookAsync(id, CancellationToken.None);
+        }
+        catch (HttpRequestException)
+        {
+            return;
+        }
+        if (known == null || book_ != book || recognizeCancel_ != null || (known.Done.Count == 0 && !known.Running && known.Errors.Count == 0))
+        {
+            return;
+        }
+        await RecognizeAllAsync(attach: known);
+    }
+
+    // The book on the server: the file goes there once, the server recognizes it to the end (also when this page is closed),
+    // and this page fetches the recognized pages as they come. Stop stops the server too.
+    // named: the server is told which pages to do (todo, recognized again when they are done); otherwise it does all the pages
+    // that are not done.
+    private async Task RecognizeServerBookAsync(IRemoteOcr server, BookSession book, string id, ServerBook? attach,
+                                                IReadOnlyList<int> todo, bool named, bool withPdf, Action<PageOutcome> onOutcome,
+                                                CancellationToken token)
+    {
+        ServerBook state;
+        if (attach != null)
+        {
+            state = attach;
+            status_.Text = "Getting the pages from the server...";
+        }
+        else
+        {
+            if (await server.GetBookAsync(id, token) == null)
+            {
+                double megabytes = new FileInfo(book.FilePath!).Length / 1048576.0;
+                status_.Text = $"Sending the book to the server ({megabytes:0.0} MB)...";
+                await server.AddBookAsync(id, book.FilePath!, token);
+            }
+            status_.Text = "Recognizing on the server...";
+            var request = new ServerRecognition { Languages = languages_, Best = UseBestModels, Pdf = withPdf, Pages = named ? todo.ToList() : null };
+            state = await server.RecognizeBookAsync(id, request, token);
+        }
+        var wanted = new HashSet<int>(todo);
+        var reported = new HashSet<int>();
+        try
+        {
+            while (true)
+            {
+                List<int> fresh = state.Done.Where(p => wanted.Contains(p) && !reported.Contains(p)).ToList();
+                // A page is some 60 KB, but about a megabyte with its searchable PDF.
+                int batch = withPdf ? 4 : 50;
+                for (int i = 0; i < fresh.Count; i += batch)
+                {
+                    List<int> part = fresh.Skip(i).Take(batch).ToList();
+                    foreach ((int index, OcrPage page) in await server.BookPagesAsync(id, part, token))
+                    {
+                        if (reported.Add(index))
+                        {
+                            onOutcome(new PageOutcome(index, page, null));
+                        }
+                    }
+                }
+                foreach ((int index, string error) in state.Errors)
+                {
+                    if (wanted.Contains(index) && reported.Add(index))
+                    {
+                        onOutcome(new PageOutcome(index, null, error));
+                    }
+                }
+                if (!state.Running && state.Done.Where(wanted.Contains).All(reported.Contains))
+                {
+                    return;
+                }
+                await Task.Delay(TimeSpan.FromSeconds(2), token);
+                // A phone may lose the network for a while; the server goes on meanwhile.
+                ServerBook? next = null;
+                while (next == null)
+                {
+                    try
+                    {
+                        next = await server.GetBookAsync(id, token) ?? throw new InvalidOperationException("The server does not have the book any more.");
+                    }
+                    catch (HttpRequestException)
+                    {
+                        status_.Text = "The server does not answer; trying again...";
+                        await Task.Delay(TimeSpan.FromSeconds(5), token);
+                    }
+                }
+                state = next;
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            try
+            {
+                await server.StopBookAsync(id);
+            }
+            catch (HttpRequestException)
+            {
+                // The server stops by itself when the pages are done.
+            }
+            throw;
+        }
+    }
+
+    // Recognizes the shown page, or all pages, again, with the current languages.
+    private async Task RecognizeAgainAsync(bool all)
+    {
+        BookSession? book = book_;
+        if (book == null || recognizeCancel_ != null || (!all && shownPage_ < 0))
+        {
+            return;
+        }
+        List<int> pages = all ? book.Items.Select(i => i.Index).ToList() : new List<int> { shownPage_ };
+        foreach (int index in pages)
+        {
+            book.Results.TryRemove(index, out _);
+            book.Items[index].Status = "";
+            book.Items[index].Error = null;
+        }
+        if (shownPage_ >= 0 && pages.Contains(shownPage_))
+        {
+            ShowPage(shownPage_);
+        }
+        await RecognizeAllAsync(only: pages);
+    }
+
     // The pages go to the server as greyscale JPEG; the recognized pages come back like the ones of the engines here.
     private static Task RecognizeOnServerAsync(IRemoteOcr server, BookSession book, IReadOnlyList<int> pages,
                                                IReadOnlyList<string> languages, bool best, bool withPdf,
@@ -990,7 +1149,9 @@ public partial class MainView : UserControl, IDialogHost
 
     // withPdf: every page must also carry its searchable PDF (the pages that were recognized without it are done again).
     // Returns true when all the pages were processed, false when the user cancelled or something failed.
-    private async Task<bool> RecognizeAllAsync(bool withPdf = false)
+    // only: these pages and no others (Recognize Again). attach: the book is being recognized on the server already (opened
+    // again in the browser); the run follows it with the languages of the server.
+    private async Task<bool> RecognizeAllAsync(bool withPdf = false, IReadOnlyList<int>? only = null, ServerBook? attach = null)
     {
         BookSession? book = book_;
         string? folder = settings_.ResolveModelFolder();
@@ -1008,7 +1169,7 @@ public partial class MainView : UserControl, IDialogHost
         }
         IReadOnlyList<string> installed = ModelFolder.Languages(folder);
         List<string> manual = settings_.ManualLanguages.Where(installed.Contains).ToList();
-        if (!settings_.AutoLanguage && manual.Count == 0)
+        if (attach == null && !settings_.AutoLanguage && manual.Count == 0)
         {
             await ShowErrorAsync("Languages", "None of the chosen languages is installed. Choose the language of the book, or Autoselect.");
             return false;
@@ -1022,8 +1183,12 @@ public partial class MainView : UserControl, IDialogHost
         var clock = Stopwatch.StartNew();
         try
         {
-            // 1. The languages: the ticked ones as they are, or detected among them.
-            if (settings_.AutoLanguage)
+            // 1. The languages: those of the book on the server, the ticked ones as they are, or detected among them.
+            if (attach != null)
+            {
+                languages_ = attach.Languages;
+            }
+            else if (settings_.AutoLanguage)
             {
                 status_.Text = "Detecting the language...";
                 IReadOnlyList<string> candidates = settings_.AutoCandidates(installed);
@@ -1048,7 +1213,7 @@ public partial class MainView : UserControl, IDialogHost
                 }
                 book.ResultLanguages = languages_;
             }
-            List<int> todo = book.Items.Select(i => i.Index)
+            List<int> todo = (only ?? book.Items.Select(i => i.Index).ToList())
                                      .Where(i => !book.Results.TryGetValue(i, out OcrPage? done) || (withPdf && done.Pdf == null)).ToList();
             if (todo.Count == 0)
             {
@@ -1086,16 +1251,23 @@ public partial class MainView : UserControl, IDialogHost
                 Dispatcher.UIThread.Post(() => PageDone(book, outcome, count, total, clock.Elapsed));
             }
 
-            // The thumbnails of the browser wait meanwhile: the recognition reads every page and makes them anyway.
-            book.Recognizing = true;
             App.KeepAwake?.Invoke(true);
             IRemoteOcr? remote = Server;
             if (remote == null && OperatingSystem.IsBrowser())
             {
                 throw new InvalidOperationException("The recognition server of the site does not answer. Try again later.");
             }
+            string? serverId = remote != null && book.ServerId != null ? await book.ServerId : null;
+            // The thumbnails of the browser wait meanwhile when the recognition reads every page here (and makes them anyway).
+            book.Recognizing = serverId == null;
             int threads;
-            if (remote != null)
+            if (remote != null && serverId != null)
+            {
+                threads = 0;
+                // The pages that are not done are the server's business; asked pages (again, or for the PDF) are named.
+                await RecognizeServerBookAsync(remote, book, serverId, attach, todo, only != null || withPdf, withPdf, OnOutcome, token);
+            }
+            else if (remote != null)
             {
                 threads = ServerRequests;
                 status_.Text = $"Recognizing {total} pages on the server...";
@@ -1123,9 +1295,10 @@ public partial class MainView : UserControl, IDialogHost
                 shadeTimer = new DispatcherTimer(TimeSpan.FromMilliseconds(250), DispatcherPriority.Background,
                                                  (_, _) => MoveShades(book, progress));
                 shadeTimer.Start();
-                await Recognizer.RunAsync(book.Source, todo, pool, OnOutcome, token, progress.Report);
+                await Recognizer.RunAsync(book.Source, todo, pool, OnOutcome, token, progress.Report, model);
             }
-            status_.Text = $"Done: {total} pages in {clock.Elapsed.TotalSeconds:0.0} s.";
+            status_.Text = done == total ? $"Done: {total} pages in {clock.Elapsed.TotalSeconds:0.0} s."
+                                         : $"{book.Results.Count} of {book.Items.Count} pages are recognized.";
             Log($"recognition: {run.Elapsed.TotalSeconds:0.000} s, {total} pages, {threads} threads");
             foreach ((int index, TimeSpan time) in pageTimes.OrderBy(p => p.Key))
             {

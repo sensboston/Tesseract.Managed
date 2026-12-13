@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
-  <!-- The Reader itself: the main view, the dialogs, the page sources (PDF, DjVu, images) and the settings. The heads are
+  <!-- The Reader itself: the main view, the dialogs and the settings (the page sources are in the Document library). The heads are
        small: Tesseract.Managed.Reader (desktop) and Tesseract.Managed.Reader.Browser (WebAssembly). -->
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
@@ -21,9 +21,6 @@
     <PackageReference Include="Avalonia.Themes.Fluent" />
     <PackageReference Include="Avalonia.Fonts.Inter" />
     <PackageReference Include="Leptonica.Managed" />
-    <PackageReference Include="OfficeIMO.DjVu" />
-    <PackageReference Include="PdfPig" />
-    <PackageReference Include="PdfPig.Filters.Jbig2.PdfboxJbig2" />
   </ItemGroup>
 
   <ItemGroup>

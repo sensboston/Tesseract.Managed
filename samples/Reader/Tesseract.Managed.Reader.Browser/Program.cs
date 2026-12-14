@@ -44,6 +44,9 @@ internal static partial class Program
         // has one thread: a page recognized here would keep the views from the clicks for many seconds.
         App.KeepAwake = KeepAwake;
         App.RememberBook = (id, name) => SetItem(BookKey, id + "|" + name);
+        // The swipes come from the touch events of the browser (main.js); the app turns the page.
+        App.TouchSwipes = true;
+        OnSwipe(direction => App.Swiped?.Invoke(direction));
         App.HashFile = async path => await Sha256(new ArraySegment<byte>(await File.ReadAllBytesAsync(path)));
         var server = new RemoteOcrClient(site);
         if (await server.IsAvailableAsync())
@@ -137,6 +140,9 @@ internal static partial class Program
     // The bytes are only valid during the call: the script copies them before it waits for the digest.
     [JSImport("globalThis.readerSha256")]
     private static partial Task<string> Sha256([JSMarshalAs<JSType.MemoryView>] ArraySegment<byte> data);
+
+    [JSImport("globalThis.readerOnSwipe")]
+    private static partial void OnSwipe([JSMarshalAs<JSType.Function<JSType.Number>>] Action<int> handler);
 
     [JSImport("globalThis.readerTakeResume")]
     private static partial bool TakeResume();

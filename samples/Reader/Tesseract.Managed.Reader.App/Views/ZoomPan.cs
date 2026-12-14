@@ -29,8 +29,8 @@ public sealed class ZoomPan
     public event Action<int>? Swiped;
 
     /// <summary>
-    /// A tap on the whole page (not zoomed in), with where it was across the page, 0 at the left to 1 at the right. Phones
-    /// turn pages with taps at the edges: a browser never takes a tap over for its own gestures, as it may a swipe.
+    /// A tap on the whole page (not zoomed in), with where it was down the page, 0 at the top to 1 at the bottom. Phones turn
+    /// pages with taps: a browser never takes a tap over for its own gestures, as it may a swipe.
     /// </summary>
     public event Action<double>? Tapped;
 
@@ -104,9 +104,9 @@ public sealed class ZoomPan
             {
                 Point at = e.GetPosition(surface);
                 Vector moved = at - from;
-                if (Math.Abs(moved.X) < 12 && Math.Abs(moved.Y) < 12 && surface.Bounds.Width > 0)
+                if (Math.Abs(moved.X) < 12 && Math.Abs(moved.Y) < 12 && surface.Bounds.Height > 0)
                 {
-                    Tapped?.Invoke(at.X / surface.Bounds.Width);
+                    Tapped?.Invoke(at.Y / surface.Bounds.Height);
                 }
             }
             dragStart_ = null;

@@ -71,22 +71,27 @@ public partial class MainView
                 ShowTab(Tab.Page);
             }
         };
-        zoom_.Swiped += direction => StepPage(-direction);
-        // A tap on the left third of the page goes back, on the right third forward, as in an e-book reader.
-        zoom_.Tapped += across =>
+        if (App.TouchSwipes)
         {
-            if (across < 1 / 3.0)
+            // The browser head reports the swipes (from the touch events of the page): on the page and on its text.
+            App.Swiped = direction => Avalonia.Threading.Dispatcher.UIThread.Post(() =>
             {
-                StepPage(-1);
-            }
-            else if (across > 2 / 3.0)
-            {
-                StepPage(+1);
-            }
-        };
+                // Not while a zoomed page is dragged around.
+                if (tab_ == Tab.Text || (tab_ == Tab.Page && zoom_.Scale <= 1))
+                {
+                    StepPage(-direction);
+                }
+            });
+        }
+        else
+        {
+            zoom_.Swiped += direction => StepPage(-direction);
+            AddSwipe(textPane_);
+        }
+        // A tap on the upper half of the page goes back, on the lower half forward.
+        zoom_.Tapped += down => StepPage(down < 0.5 ? -1 : +1);
         Find<Button>("PreviousPageButton").Click += (_, _) => StepPage(-1);
         Find<Button>("NextPageButton").Click += (_, _) => StepPage(+1);
-        AddSwipe(textPane_);
         SizeChanged += (_, e) => SetCompact(e.NewSize.Width < CompactWidth);
         ApplyLayout();
     }

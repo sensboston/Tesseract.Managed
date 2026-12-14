@@ -29,6 +29,26 @@ document.addEventListener('visibilitychange', () => {
     restart();
   }
 });
+// Swipes are seen here, in the touch events of the browser, and given to the app: Chrome on Android cuts the pointer events
+// of a horizontal swipe short (they did not reach the app), while its touch events come whole.
+let swipeHandler = null;
+let swipeStart = null;
+globalThis.readerOnSwipe = (handler) => { swipeHandler = handler; };
+document.addEventListener('touchstart', (e) => {
+  swipeStart = e.touches.length === 1 ? { x: e.touches[0].clientX, y: e.touches[0].clientY, t: Date.now() } : null;
+}, { passive: true });
+document.addEventListener('touchend', (e) => {
+  const start = swipeStart;
+  swipeStart = null;
+  if (!start || !swipeHandler || e.changedTouches.length !== 1) {
+    return;
+  }
+  const dx = e.changedTouches[0].clientX - start.x;
+  const dy = e.changedTouches[0].clientY - start.y;
+  if (Math.abs(dx) > 50 && Math.abs(dx) > 2 * Math.abs(dy) && Date.now() - start.t < 1000) {
+    swipeHandler(dx < 0 ? -1 : 1);
+  }
+}, { passive: true });
 globalThis.readerTakeResume = () => {
   const resume = sessionStorage.getItem('reader-resume') === '1';
   sessionStorage.removeItem('reader-resume');

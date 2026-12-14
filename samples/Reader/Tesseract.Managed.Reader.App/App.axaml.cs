@@ -33,6 +33,15 @@ public partial class App : Application
     /// </summary>
     public static Action<string, string>? RememberBook { get; set; }
 
+    /// <summary>
+    /// True when the head reports the swipes itself (browser head: from the touch events of the page, which a phone browser
+    /// delivers whole); the views then do not look for swipes in the pointer events.
+    /// </summary>
+    public static bool TouchSwipes { get; set; }
+
+    /// <summary>A horizontal swipe reported by the head: -1 to the left (next page), +1 to the right.</summary>
+    public static Action<int>? Swiped { get; set; }
+
     /// <summary>The server that recognizes the pages (browser head: the server of the site); null otherwise.</summary>
     public static Remote.IRemoteOcr? RemoteOcr { get; set; }
 

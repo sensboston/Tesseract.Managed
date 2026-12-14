@@ -271,9 +271,14 @@ internal sealed class BookStore
                 {
                     File.Delete(page);
                 }
+                Invalidate(id);
                 meta.Errors.Clear();
                 meta.Languages = request.Languages;
                 meta.Best = request.Best;
+            }
+            if (request.Pages is { Count: > 0 })
+            {
+                Invalidate(id);
             }
             foreach (int page in request.Pages ?? Enumerable.Empty<int>())
             {
@@ -355,33 +360,38 @@ internal sealed class BookStore
         {
             return current;
         }
+        // With the title found in the pages, the files made when the recognition ended are taken (or the ones being made).
+        if (request.PreferFoundTitle)
+        {
+            string ready = AutoPath(id, request.Format);
+            string titleFile = Path.Combine(AutoFolder(id), "title.txt");
+            if (File.Exists(ready) && File.Exists(titleFile))
+            {
+                var done = new ServerExportState { Total = meta.Pages, Done = meta.Pages, Ready = true, Title = File.ReadAllText(titleFile) };
+                exportFiles_[id] = ready;
+                exports_[id] = done;
+                return done;
+            }
+            // Not made yet (a book recognized before this server version): made now, all three at once.
+            if (!prebuilding_.ContainsKey(id))
+            {
+                Prebuild(id, meta);
+            }
+            if (prebuilding_.TryGetValue(id, out ServerExportState? building))
+            {
+                exportFiles_[id] = ready;
+                exports_[id] = building;
+                return building;
+            }
+        }
         var state = new ServerExportState { Total = meta.Pages };
         exports_[id] = state;
-        string file = BookPath(id, meta);
-        string languages = meta.Languages;
+        exportFiles_[id] = ExportPath(id);
         _ = service_.InSlotAsync(() =>
         {
             try
             {
-                // One open file per thread of the builder: a source reads one page at a time, and reading the page images
-                // (for the pictures) is most of the work.
-                var sources = new System.Collections.Concurrent.ConcurrentBag<IPageSource>();
-                using var source = new ThreadLocal<IPageSource>(() =>
-                {
-                    IPageSource opened = PageSources.Open(new[] { file });
-                    sources.Add(opened);
-                    return opened;
-                });
-                var pages = new List<BuilderPage>();
-                for (int i = 0; i < meta.Pages; i++)
-                {
-                    int index = i;
-                    OcrPage page = JsonSerializer.Deserialize<OcrPage>(File.ReadAllText(PagePath(id, index)), json_)!;
-                    pages.Add(new BuilderPage(page, () => source.Value!.GetPage(index)));
-                }
-                using var close = new Closer(sources);
-                var options = new BuilderOptions { FallbackTitle = request.Title, Languages = languages.Split('+') };
-                Book built = BookBuilder.Build(pages, options, (done, _) => state.Done = done);
+                Book built = BuildBook(id, meta, request.Title, (done, _) => state.Done = done);
                 built = built with { Title = request.PreferFoundTitle ? built.Title : request.Title };
                 Directory.CreateDirectory(Path.Combine(Folder(id), "export"));
                 BookExporter.Save(built, request.Format, ExportPath(id));
@@ -412,9 +422,108 @@ internal sealed class BookStore
 
     /// <summary>The file of the last export of a book, or null.</summary>
     public string? ExportFile(string id) =>
-        exports_.TryGetValue(id, out ServerExportState? state) && state.Ready && File.Exists(ExportPath(id)) ? ExportPath(id) : null;
+        exports_.TryGetValue(id, out ServerExportState? state) && state.Ready && exportFiles_.TryGetValue(id, out string? file) &&
+        File.Exists(file) ? file : null;
+
+    // The files of the exports, by book: the one made for the request, or one of the files made in advance.
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> exportFiles_ = new();
+
+    // The books whose files are being made in advance, and a count of the changes of each book's pages: files made from
+    // pages that changed meanwhile are not kept.
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, ServerExportState> prebuilding_ = new();
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, int> versions_ = new();
+
+    // Makes FB2, EPUB and DOCX of a recognized book (one build for the three), with the title found in its pages.
+    private void Prebuild(string id, Meta meta)
+    {
+        var state = new ServerExportState { Total = meta.Pages };
+        if (!prebuilding_.TryAdd(id, state))
+        {
+            return;
+        }
+        int version = versions_.GetValueOrDefault(id);
+        _ = service_.InSlotAsync(() =>
+        {
+            try
+            {
+                Book built = BuildBook(id, meta, Path.GetFileNameWithoutExtension(meta.Name), (done, _) => state.Done = done);
+                string temp = AutoFolder(id) + ".new";
+                Directory.CreateDirectory(temp);
+                foreach (ExportFormat format in new[] { ExportFormat.Fb2, ExportFormat.Epub, ExportFormat.Docx })
+                {
+                    BookExporter.Save(built, format, Path.Combine(temp, "book" + BookExporter.Extension(format)));
+                }
+                File.WriteAllText(Path.Combine(temp, "title.txt"), built.Title);
+                lock (lock_)
+                {
+                    if (versions_.GetValueOrDefault(id) == version && Directory.Exists(Folder(id)))
+                    {
+                        if (Directory.Exists(AutoFolder(id)))
+                        {
+                            Directory.Delete(AutoFolder(id), true);
+                        }
+                        Directory.Move(temp, AutoFolder(id));
+                    }
+                    else
+                    {
+                        Directory.Delete(temp, true);
+                    }
+                }
+                state.Title = built.Title;
+                state.Ready = true;
+            }
+            catch (Exception e) when (e is not OutOfMemoryException)
+            {
+                state.Error = e.Message;
+            }
+            finally
+            {
+                prebuilding_.TryRemove(id, out _);
+            }
+            return true;
+        });
+    }
+
+    // The pages of a book changed: the files made in advance are not valid any more.
+    private void Invalidate(string id)
+    {
+        versions_.AddOrUpdate(id, 1, (_, v) => v + 1);
+        if (Directory.Exists(AutoFolder(id)))
+        {
+            Directory.Delete(AutoFolder(id), true);
+        }
+    }
+
+    // Builds the book from its recognized pages and its file.
+    private Book BuildBook(string id, Meta meta, string fallbackTitle, Action<int, int> progress)
+    {
+        // One open file per thread of the builder: a source reads one page at a time, and reading the page images (for the
+        // pictures) is most of the work.
+        string file = BookPath(id, meta);
+        var sources = new System.Collections.Concurrent.ConcurrentBag<IPageSource>();
+        using var source = new ThreadLocal<IPageSource>(() =>
+        {
+            IPageSource opened = PageSources.Open(new[] { file });
+            sources.Add(opened);
+            return opened;
+        });
+        using var close = new Closer(sources);
+        var pages = new List<BuilderPage>();
+        for (int i = 0; i < meta.Pages; i++)
+        {
+            int index = i;
+            OcrPage page = JsonSerializer.Deserialize<OcrPage>(File.ReadAllText(PagePath(id, index)), json_)!;
+            pages.Add(new BuilderPage(page, () => source.Value!.GetPage(index)));
+        }
+        var options = new BuilderOptions { FallbackTitle = fallbackTitle, Languages = meta.Languages.Split('+') };
+        return BookBuilder.Build(pages, options, progress);
+    }
 
     private string ExportPath(string id) => Path.Combine(Folder(id), "export", "book");
+
+    private string AutoFolder(string id) => Path.Combine(Folder(id), "export", "auto");
+
+    private string AutoPath(string id, ExportFormat format) => Path.Combine(AutoFolder(id), "book" + BookExporter.Extension(format));
 
     // Closes the files that the threads of an export opened.
     private sealed class Closer(System.Collections.Concurrent.ConcurrentBag<IPageSource> sources) : IDisposable
@@ -572,6 +681,7 @@ internal sealed class BookStore
                     string path = PagePath(job.Id, page);
                     File.WriteAllText(path + ".part", JsonSerializer.Serialize(result, json_));
                     File.Move(path + ".part", path, true);
+                    Invalidate(job.Id);
                 }
                 else
                 {
@@ -591,6 +701,11 @@ internal sealed class BookStore
                 if (meta != null)
                 {
                     meta.Running = false;
+                    // The whole book is recognized: its files are made now, so that an export is ready at once.
+                    if (meta.Errors.Count == 0 && Status(job.Id, meta).Done.Count == meta.Pages)
+                    {
+                        Prebuild(job.Id, meta);
+                    }
                 }
             }
             if (meta != null)

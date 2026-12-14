@@ -1554,7 +1554,8 @@ public partial class MainView : UserControl, IDialogHost
             List<OcrPage> results = book.Results.OrderBy(r => r.Key).Select(r => r.Value).ToList();
             bookTitle_ = await Task.Run(() => TitleFinder.Find(results)) ?? defaultTitle_;
         }
-        string? asked = await MessageDialog.AskText(this, "Export", "Title of the book", bookTitle_);
+        string suggested = bookTitle_;
+        string? asked = await MessageDialog.AskText(this, "Export", "Title of the book", suggested);
         if (asked == null)
         {
             return;
@@ -1573,7 +1574,9 @@ public partial class MainView : UserControl, IDialogHost
             // A book of the server of the site is built there: it has the pages and the file, and cuts the pictures many
             // times faster than the one thread of the browser.
             string? serverId = Server != null && book.ServerId != null ? await book.ServerId : null;
-            bool saved = serverId != null ? await SaveBookOnServerAsync(Server!, serverId, format, path, title)
+            // The title as suggested (found in the pages) lets the server give the files it made when the recognition ended.
+            bool keptTitle = title == defaultTitle_ || title == suggested;
+            bool saved = serverId != null ? await SaveBookOnServerAsync(Server!, serverId, format, path, title, keptTitle)
                                           : await SaveBookAsync(book, format, path, title);
             if (saved)
             {
@@ -1582,13 +1585,14 @@ public partial class MainView : UserControl, IDialogHost
         }
     }
 
-    private async Task<bool> SaveBookOnServerAsync(IRemoteOcr server, string id, ExportFormat format, string path, string title)
+    private async Task<bool> SaveBookOnServerAsync(IRemoteOcr server, string id, ExportFormat format, string path, string title,
+                                                   bool keptTitle)
     {
         status_.Text = "Building the book on the server...";
         exportButton_.IsEnabled = false;
         try
         {
-            var request = new ServerExport { Format = format, Title = title, PreferFoundTitle = title == defaultTitle_ };
+            var request = new ServerExport { Format = format, Title = title, PreferFoundTitle = keptTitle };
             ServerExportState state = await server.StartExportAsync(id, request, CancellationToken.None);
             while (!state.Ready && state.Error == null)
             {

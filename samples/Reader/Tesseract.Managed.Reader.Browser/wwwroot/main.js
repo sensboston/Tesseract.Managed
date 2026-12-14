@@ -34,10 +34,11 @@ document.addEventListener('visibilitychange', () => {
 let swipeHandler = null;
 let swipeStart = null;
 globalThis.readerOnSwipe = (handler) => { swipeHandler = handler; };
-document.addEventListener('touchstart', (e) => {
+// On the way down (capture), before the app sees the touch and may stop it.
+window.addEventListener('touchstart', (e) => {
   swipeStart = e.touches.length === 1 ? { x: e.touches[0].clientX, y: e.touches[0].clientY, t: Date.now() } : null;
-}, { passive: true });
-document.addEventListener('touchend', (e) => {
+}, { passive: true, capture: true });
+window.addEventListener('touchend', (e) => {
   const start = swipeStart;
   swipeStart = null;
   if (!start || !swipeHandler || e.changedTouches.length !== 1) {
@@ -48,7 +49,7 @@ document.addEventListener('touchend', (e) => {
   if (Math.abs(dx) > 50 && Math.abs(dx) > 2 * Math.abs(dy) && Date.now() - start.t < 1000) {
     swipeHandler(dx < 0 ? -1 : 1);
   }
-}, { passive: true });
+}, { passive: true, capture: true });
 globalThis.readerTakeResume = () => {
   const resume = sessionStorage.getItem('reader-resume') === '1';
   sessionStorage.removeItem('reader-resume');

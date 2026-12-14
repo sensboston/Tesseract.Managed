@@ -1594,13 +1594,23 @@ public partial class MainView : UserControl, IDialogHost
         {
             var request = new ServerExport { Format = format, Title = title, PreferFoundTitle = keptTitle };
             ServerExportState state = await server.StartExportAsync(id, request, CancellationToken.None);
+            int failures = 0;
             while (!state.Ready && state.Error == null)
             {
                 status_.Text = compact_ ? $"Building on the server: {state.Done}/{state.Total}"
                                         : $"Building the book on the server: {state.Done} of {state.Total} pages";
                 progress_.Value = 100.0 * state.Done / Math.Max(1, state.Total);
                 await Task.Delay(TimeSpan.FromSeconds(1));
-                state = await server.ExportStateAsync(id, CancellationToken.None);
+                try
+                {
+                    state = await server.ExportStateAsync(id, CancellationToken.None);
+                    failures = 0;
+                }
+                catch (HttpRequestException) when (++failures < 15)
+                {
+                    // A busy server may miss an answer; the export goes on there.
+                    await Task.Delay(TimeSpan.FromSeconds(2));
+                }
             }
             if (state.Error != null)
             {

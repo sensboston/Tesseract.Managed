@@ -64,6 +64,10 @@ builder.Services.ConfigureHttpJsonOptions(options =>
     options.SerializerOptions.IncludeFields = true;
 });
 LeptGpu.Mode = GpuMode.CpuOnly;
+// The builder of an export keeps every pool thread busy for a while: the pool starts with enough threads that the requests
+// are still answered meanwhile (on two cores it would add them slowly, and the page saw the server go silent).
+ThreadPool.GetMinThreads(out int minWorkers, out int minIo);
+ThreadPool.SetMinThreads(Math.Max(minWorkers, 32), minIo);
 
 var service = new RecognitionService(models, workers, maxWaiting);
 WebApplication app = builder.Build();

@@ -76,9 +76,12 @@ public static class BookBuilder
         double reference = PageAnalyzer.ReferenceInches(pages.Select(p => p.Ocr));
         // The pages are analyzed on their own, so on all processors (the page images are read by the sources, which lock
         // what they need). In the browser this is one page after the other.
+        // At most one page per processor: a page of a colour scan takes tens of megabytes while it is analyzed, and a pool
+        // with many threads would otherwise run as many pages at once.
         var views = new Page[pages.Count];
         int done = 0;
-        System.Threading.Tasks.Parallel.For(0, pages.Count, i =>
+        var parallel = new System.Threading.Tasks.ParallelOptions { MaxDegreeOfParallelism = Environment.ProcessorCount };
+        System.Threading.Tasks.Parallel.For(0, pages.Count, parallel, i =>
         {
             views[i] = PageAnalyzer.Analyze(i, pages[i], opts, reference);
             progress?.Invoke(System.Threading.Interlocked.Increment(ref done), pages.Count);

@@ -138,6 +138,26 @@ public sealed class OcrEngine : IDisposable
                        RecognizeWork(null, CancellationToken.None));
     }
 
+    /// <summary>Recognizes raw pixels of a known resolution.</summary>
+    /// <param name="pixels">The pixels; they are copied.</param>
+    /// <param name="width">The width in pixels.</param>
+    /// <param name="height">The height in pixels.</param>
+    /// <param name="bytesPerPixel">1 for grey, 3 or 4 for color, 0 for a binary image with one bit per pixel (1 is white).</param>
+    /// <param name="stride">The bytes per line.</param>
+    /// <param name="resolution">
+    /// The resolution of the pixels in pixels per inch, more than 0. With it the pixels are recognized as a Pix of that
+    /// resolution would be: <see cref="OcrOptions.WorkingResolution"/> and <see cref="OcrOptions.CleanBackground"/> apply.
+    /// Without it (the overload without this parameter) Tesseract takes raw pixels for 70 ppi.
+    /// </param>
+    /// <returns>The page.</returns>
+    public OcrPage Recognize(ReadOnlySpan<byte> pixels, int width, int height, int bytesPerPixel, int stride, int resolution)
+    {
+        CheckResolution(resolution);
+        byte[] copy = CopyPixels(pixels, height, stride);
+        return RunSync(api => SetRaw(api, copy, width, height, bytesPerPixel, stride, resolution),
+                       RecognizeWork(null, CancellationToken.None));
+    }
+
     /// <summary>Recognizes an image on the thread pool.</summary>
     /// <param name="image">The image.</param>
     /// <param name="progress">Receives the progress, 0 to 100, on the thread of the recognition; null for none.</param>
@@ -190,6 +210,30 @@ public sealed class OcrEngine : IDisposable
     {
         byte[] copy = CopyPixels(pixels.Span, height, stride);
         return RunAsync(api => SetRaw(api, copy, width, height, bytesPerPixel, stride),
+                        RecognizeWork(progress, cancellationToken), cancellationToken);
+    }
+
+    /// <summary>Recognizes raw pixels of a known resolution on the thread pool.</summary>
+    /// <param name="pixels">The pixels; they are copied before the call returns.</param>
+    /// <param name="width">The width in pixels.</param>
+    /// <param name="height">The height in pixels.</param>
+    /// <param name="bytesPerPixel">1 for grey, 3 or 4 for color, 0 for a binary image with one bit per pixel (1 is white).</param>
+    /// <param name="stride">The bytes per line.</param>
+    /// <param name="resolution">
+    /// The resolution of the pixels in pixels per inch, more than 0. With it the pixels are recognized as a Pix of that
+    /// resolution would be: <see cref="OcrOptions.WorkingResolution"/> and <see cref="OcrOptions.CleanBackground"/> apply.
+    /// Without it (the overload without this parameter) Tesseract takes raw pixels for 70 ppi.
+    /// </param>
+    /// <param name="progress">Receives the progress, 0 to 100; null for none.</param>
+    /// <param name="cancellationToken">Cancels the recognition.</param>
+    /// <returns>The page.</returns>
+    public Task<OcrPage> RecognizeAsync(ReadOnlyMemory<byte> pixels, int width, int height, int bytesPerPixel, int stride,
+                                        int resolution, IProgress<int>? progress = null,
+                                        CancellationToken cancellationToken = default)
+    {
+        CheckResolution(resolution);
+        byte[] copy = CopyPixels(pixels.Span, height, stride);
+        return RunAsync(api => SetRaw(api, copy, width, height, bytesPerPixel, stride, resolution),
                         RecognizeWork(progress, cancellationToken), cancellationToken);
     }
 
@@ -253,6 +297,25 @@ public sealed class OcrEngine : IDisposable
         return RunSync(api => SetRaw(api, copy, width, height, bytesPerPixel, stride), AnalyzeWork);
     }
 
+    /// <summary>Analyzes the layout of raw pixels of a known resolution; see <see cref="Analyze(Pix)"/>.</summary>
+    /// <param name="pixels">The pixels; they are copied.</param>
+    /// <param name="width">The width in pixels.</param>
+    /// <param name="height">The height in pixels.</param>
+    /// <param name="bytesPerPixel">1 for grey, 3 or 4 for color, 0 for a binary image with one bit per pixel (1 is white).</param>
+    /// <param name="stride">The bytes per line.</param>
+    /// <param name="resolution">
+    /// The resolution of the pixels in pixels per inch, more than 0. With it the pixels are recognized as a Pix of that
+    /// resolution would be: <see cref="OcrOptions.WorkingResolution"/> and <see cref="OcrOptions.CleanBackground"/> apply.
+    /// Without it (the overload without this parameter) Tesseract takes raw pixels for 70 ppi.
+    /// </param>
+    /// <returns>The page without words.</returns>
+    public OcrPage Analyze(ReadOnlySpan<byte> pixels, int width, int height, int bytesPerPixel, int stride, int resolution)
+    {
+        CheckResolution(resolution);
+        byte[] copy = CopyPixels(pixels, height, stride);
+        return RunSync(api => SetRaw(api, copy, width, height, bytesPerPixel, stride, resolution), AnalyzeWork);
+    }
+
     /// <summary>Analyzes the layout of an image on the thread pool; see <see cref="Analyze(Pix)"/>.</summary>
     /// <param name="image">The image.</param>
     /// <param name="cancellationToken">
@@ -302,6 +365,28 @@ public sealed class OcrEngine : IDisposable
         byte[] copy = CopyPixels(pixels.Span, height, stride);
         return RunAsync(api => SetRaw(api, copy, width, height, bytesPerPixel, stride), AnalyzeWorkUntil(cancellationToken),
                         cancellationToken);
+    }
+
+    /// <summary>Analyzes the layout of raw pixels of a known resolution on the thread pool.</summary>
+    /// <param name="pixels">The pixels; they are copied before the call returns.</param>
+    /// <param name="width">The width in pixels.</param>
+    /// <param name="height">The height in pixels.</param>
+    /// <param name="bytesPerPixel">1 for grey, 3 or 4 for color, 0 for a binary image with one bit per pixel (1 is white).</param>
+    /// <param name="stride">The bytes per line.</param>
+    /// <param name="resolution">
+    /// The resolution of the pixels in pixels per inch, more than 0. With it the pixels are recognized as a Pix of that
+    /// resolution would be: <see cref="OcrOptions.WorkingResolution"/> and <see cref="OcrOptions.CleanBackground"/> apply.
+    /// Without it (the overload without this parameter) Tesseract takes raw pixels for 70 ppi.
+    /// </param>
+    /// <param name="cancellationToken">Cancels the call before the layout analysis starts or after it ends.</param>
+    /// <returns>The page without words.</returns>
+    public Task<OcrPage> AnalyzeAsync(ReadOnlyMemory<byte> pixels, int width, int height, int bytesPerPixel, int stride,
+                                      int resolution, CancellationToken cancellationToken = default)
+    {
+        CheckResolution(resolution);
+        byte[] copy = CopyPixels(pixels.Span, height, stride);
+        return RunAsync(api => SetRaw(api, copy, width, height, bytesPerPixel, stride, resolution),
+                        AnalyzeWorkUntil(cancellationToken), cancellationToken);
     }
 
     /// <summary>
@@ -540,6 +625,19 @@ public sealed class OcrEngine : IDisposable
         limits_.CheckImage(width, height);
         api.SetImage(pixels, width, height, bytesPerPixel, stride);
     }
+
+    // Raw pixels of a known resolution: the image Tesseract would make of them, with that resolution, set as a Pix is.
+    private void SetRaw(TessBaseApi api, byte[] pixels, int width, int height, int bytesPerPixel, int stride, int resolution)
+    {
+        limits_.CheckImage(width, height);
+        Pix image = ImageThresholder.PixFromRaw(pixels, width, height, bytesPerPixel, stride);
+        image.XRes = resolution;
+        image.YRes = resolution;
+        SetImageReducing(api, image);
+    }
+
+    internal static void CheckResolution(int resolution) =>
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(resolution);
 
     // The size of an image in the header of an encoded image or a file, checked before the image is decoded. A header that
     // cannot be read is not an error here: the decoder reports it.

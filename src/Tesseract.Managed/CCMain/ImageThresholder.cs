@@ -80,6 +80,14 @@ internal sealed class ImageThresholder
     // thresholder.cpp: ImageThresholder::SetImage(const unsigned char*, ...).
     internal void SetImage(byte[] imageData, int width, int height, int bytesPerPixel, int bytesPerLine)
     {
+        SetImage(PixFromRaw(imageData, width, height, bytesPerPixel, bytesPerLine));
+    }
+
+    // The image that ImageThresholder::SetImage(const unsigned char*, ...) makes of raw pixels before it sets it: one bit
+    // per pixel (bytesPerPixel 0) has 1 for white, the opposite of Leptonica; 24 bpp becomes 32. The facade uses it to give
+    // raw pixels a resolution and the image steps of a Pix.
+    internal static Pix PixFromRaw(byte[] imageData, int width, int height, int bytesPerPixel, int bytesPerLine)
+    {
         ArgumentNullException.ThrowIfNull(imageData);
         int bpp = bytesPerPixel * 8;
         if (bpp == 0)
@@ -156,7 +164,7 @@ internal sealed class ImageThresholder
             }
         }
 
-        SetImage(pix);
+        return pix;
     }
 
     // thresholder.cpp: ImageThresholder::SetImage(const Image).

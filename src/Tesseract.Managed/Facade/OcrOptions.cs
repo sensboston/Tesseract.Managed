@@ -61,8 +61,8 @@ public sealed record OcrOptions
     /// copy reduced by the integer factor that brings it closest to this value without going below 80% of it (with 300:
     /// 600 ppi gives 300, 500 gives 250, 400 stays as it is, 1200 gives 300). Text, boxes, hOCR, TSV, ALTO, PAGE and the
     /// PDF image stay in the coordinates and the resolution of the given image. null (the default) keeps the image as it is,
-    /// and the results equal those of Tesseract. Not applied with <see cref="Region"/> or to raw pixels. On 500 and 600 ppi
-    /// book scans 300 was a quarter to a third faster and had fewer errors.
+    /// and the results equal those of Tesseract. Not applied with <see cref="Region"/> or to raw pixels given without a
+    /// resolution. On 500 and 600 ppi book scans 300 was a quarter to a third faster and had fewer errors.
     /// </summary>
     public int? WorkingResolution { get; init; }
 
@@ -70,8 +70,8 @@ public sealed record OcrOptions
     /// Enhanced mode: recognize a grey copy of the page whose background is plain white, without the dust and specks of
     /// the paper (dark spots up to 2 pixels at 300 ppi; periods and the dots of letters stay). Halftone pictures are left
     /// as they are. Boxes and the outputs stay in the coordinates of the given image; the PDF keeps the given image. false
-    /// (the default) keeps the image as it is. Not applied to raw pixels. On scans of old books it removed stray quotes and
-    /// apostrophes and brought back text that the layout had lost.
+    /// (the default) keeps the image as it is. Not applied to raw pixels given without a resolution. On scans of old books
+    /// it removed stray quotes and apostrophes and brought back text that the layout had lost.
     /// </summary>
     public bool CleanBackground { get; init; }
 

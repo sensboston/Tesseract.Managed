@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.2.0
+
+- The raw pixel calls (`OcrEngine.Recognize`, `RecognizeAsync`, `Analyze`, `AnalyzeAsync`, `OcrEnginePool.RecognizeAsync`,
+  `AnalyzeAsync`) have overloads with the resolution of the pixels. With it the pixels are read as a `Pix` of that
+  resolution would be, so `WorkingResolution` and `CleanBackground` apply to them too. Without it Tesseract takes raw
+  pixels for 70 ppi, which on a scan of a higher resolution gives another layout and other words; the overloads without
+  the resolution are unchanged.
+
 ## 1.1.0
 
 - `OcrEngine.Analyze` and `AnalyzeAsync` (Pix, file, stream, raw pixels) and `OcrEnginePool.AnalyzeAsync`: the layout

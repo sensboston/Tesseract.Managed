@@ -69,11 +69,18 @@ OcrPage async = await engine.RecognizeAsync("scan.png", new Progress<int>(Consol
 
 // The pages of a multi-page TIFF, one by one.
 await foreach (OcrPage tiffPage in engine.RecognizePagesAsync("book.tif")) { ... }
+
+// The layout alone, without recognition: blocks, paragraphs and lines with their boxes and baselines, no words.
+OcrPage layout = engine.Analyze("scan.png");
 ```
 
 - Outputs (hOCR, TSV, ALTO, PAGE XML, PDF) are produced at recognition time for the formats in `OcrOptions.Outputs`, with the same
   renderers as layer 1; the result records do not keep the engine alive. `OcrOptions.SymbolChoices` adds the alternative
   choices of every symbol.
+- `Analyze` runs only the layout analysis (`TessBaseAPI::AnalyseLayout`), several times faster than `Recognize`. Its blocks and
+  lines are those that `Recognize` finds with the same options, in the same coordinates; the lines have no words, no text and
+  confidence 0. The recognition can still change a few things: the justification of paragraphs (found again from the text),
+  the boxes of lines to which it attaches stray marks, and the lines that `DropUnreliableLines` drops.
 - One `OcrEngine` must not be used by two threads at once (`InvalidOperationException`); use `OcrEnginePool` or one engine per thread.
 - A cancelled call throws `OperationCanceledException`; errors of the engine (bad model, unreadable image) are `OcrException`.
 - For throughput in a server or a batch job turn on Server GC and turn off concurrent GC (`<ServerGarbageCollector>true</ServerGarbageCollector>`,

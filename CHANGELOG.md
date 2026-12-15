@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.1.0
 
 - `OcrEngine.Analyze` and `AnalyzeAsync` (Pix, file, stream, raw pixels) and `OcrEnginePool.AnalyzeAsync`: the layout
   analysis alone (`TessBaseAPI::AnalyseLayout`), without word recognition. The page has the blocks, paragraphs and lines

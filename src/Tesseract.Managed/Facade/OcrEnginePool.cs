@@ -106,6 +106,28 @@ public sealed class OcrEnginePool : IDisposable
             cancellationToken);
     }
 
+    /// <summary>Recognizes raw pixels of a known resolution on an engine of the pool.</summary>
+    /// <param name="pixels">The pixels; they are copied before the call returns.</param>
+    /// <param name="width">The width in pixels.</param>
+    /// <param name="height">The height in pixels.</param>
+    /// <param name="bytesPerPixel">1 for grey, 3 or 4 for color, 0 for a binary image with one bit per pixel (1 is white).</param>
+    /// <param name="stride">The bytes per line.</param>
+    /// <param name="resolution">The resolution of the pixels in pixels per inch, more than 0; see
+    /// <see cref="OcrEngine.Recognize(ReadOnlySpan{byte}, int, int, int, int, int)"/>.</param>
+    /// <param name="progress">Receives the progress, 0 to 100; null for none.</param>
+    /// <param name="cancellationToken">Cancels the wait for an engine and the recognition.</param>
+    /// <returns>The page.</returns>
+    public Task<OcrPage> RecognizeAsync(ReadOnlyMemory<byte> pixels, int width, int height, int bytesPerPixel, int stride,
+                                        int resolution, IProgress<int>? progress = null,
+                                        CancellationToken cancellationToken = default)
+    {
+        OcrEngine.CheckResolution(resolution);
+        byte[] copy = pixels.ToArray();
+        return WithEngineAsync(
+            engine => engine.RecognizeAsync(copy, width, height, bytesPerPixel, stride, resolution, progress, cancellationToken),
+            cancellationToken);
+    }
+
     /// <summary>Analyzes the layout of an image on an engine of the pool, without recognizing the words; see <see cref="OcrEngine.Analyze(Pix)"/>.</summary>
     /// <param name="image">The image.</param>
     /// <param name="cancellationToken">Cancels the wait for an engine, and the call before the analysis starts or after it ends.</param>
@@ -150,6 +172,26 @@ public sealed class OcrEnginePool : IDisposable
         byte[] copy = pixels.ToArray();
         return WithEngineAsync(
             engine => engine.AnalyzeAsync(copy, width, height, bytesPerPixel, stride, cancellationToken), cancellationToken);
+    }
+
+    /// <summary>Analyzes the layout of raw pixels of a known resolution on an engine of the pool.</summary>
+    /// <param name="pixels">The pixels; they are copied before the call returns.</param>
+    /// <param name="width">The width in pixels.</param>
+    /// <param name="height">The height in pixels.</param>
+    /// <param name="bytesPerPixel">1 for grey, 3 or 4 for color, 0 for a binary image with one bit per pixel (1 is white).</param>
+    /// <param name="stride">The bytes per line.</param>
+    /// <param name="resolution">The resolution of the pixels in pixels per inch, more than 0; see
+    /// <see cref="OcrEngine.Recognize(ReadOnlySpan{byte}, int, int, int, int, int)"/>.</param>
+    /// <param name="cancellationToken">Cancels the wait for an engine and the call before or after the analysis.</param>
+    /// <returns>The page without words.</returns>
+    public Task<OcrPage> AnalyzeAsync(ReadOnlyMemory<byte> pixels, int width, int height, int bytesPerPixel, int stride,
+                                      int resolution, CancellationToken cancellationToken = default)
+    {
+        OcrEngine.CheckResolution(resolution);
+        byte[] copy = pixels.ToArray();
+        return WithEngineAsync(
+            engine => engine.AnalyzeAsync(copy, width, height, bytesPerPixel, stride, resolution, cancellationToken),
+            cancellationToken);
     }
 
     /// <summary>

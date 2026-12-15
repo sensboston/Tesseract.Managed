@@ -9,7 +9,7 @@
     <!-- RS0026: the layer 1 API mirrors upstream overloads with default arguments (Init, ProcessPages, ...). -->
     <NoWarn>$(NoWarn);RS0026</NoWarn>
     <PackageId>Tesseract.Managed</PackageId>
-    <Version>1.1.0</Version>
+    <Version>1.2.0</Version>
     <Description>A fully managed C# port of the Tesseract OCR engine 5.5.5 (LSTM). No P/Invoke and no native binaries: runs with NativeAOT, trimming and in the browser (WebAssembly).</Description>
     <PackageTags>tesseract;ocr;text-recognition;lstm;hocr;alto;pdf;document;scan;managed;aot;wasm</PackageTags>
     <PackageReadmeFile>README.md</PackageReadmeFile>

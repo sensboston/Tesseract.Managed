@@ -100,7 +100,7 @@ public sealed class OcrEngine : IDisposable
     public OcrPage Recognize(Pix image)
     {
         ArgumentNullException.ThrowIfNull(image);
-        return RunSync(api => SetPix(api, image));
+        return RunSync(api => SetPix(api, image), RecognizeWork(null, CancellationToken.None));
     }
 
     /// <summary>Recognizes an image file (any format of Leptonica.Managed; the first page of a TIFF).</summary>
@@ -111,7 +111,7 @@ public sealed class OcrEngine : IDisposable
     public OcrPage Recognize(string path)
     {
         ArgumentNullException.ThrowIfNull(path);
-        return RunSync(api => SetImageReducing(api, ReadFile(path)));
+        return RunSync(api => SetImageReducing(api, ReadFile(path)), RecognizeWork(null, CancellationToken.None));
     }
 
     /// <summary>Recognizes an encoded image (PNG, JPEG, TIFF and the other formats of Leptonica.Managed).</summary>
@@ -121,7 +121,7 @@ public sealed class OcrEngine : IDisposable
     public OcrPage Recognize(Stream encodedImage)
     {
         ArgumentNullException.ThrowIfNull(encodedImage);
-        return RunSync(api => SetImageReducing(api, ReadStream(encodedImage)));
+        return RunSync(api => SetImageReducing(api, ReadStream(encodedImage)), RecognizeWork(null, CancellationToken.None));
     }
 
     /// <summary>Recognizes raw pixels (TessBaseApi.SetImage with bytes).</summary>
@@ -134,7 +134,8 @@ public sealed class OcrEngine : IDisposable
     public OcrPage Recognize(ReadOnlySpan<byte> pixels, int width, int height, int bytesPerPixel, int stride)
     {
         byte[] copy = CopyPixels(pixels, height, stride);
-        return RunSync(api => SetRaw(api, copy, width, height, bytesPerPixel, stride));
+        return RunSync(api => SetRaw(api, copy, width, height, bytesPerPixel, stride),
+                       RecognizeWork(null, CancellationToken.None));
     }
 
     /// <summary>Recognizes an image on the thread pool.</summary>
@@ -146,7 +147,7 @@ public sealed class OcrEngine : IDisposable
                                         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(image);
-        return RunAsync(api => SetPix(api, image), progress, cancellationToken);
+        return RunAsync(api => SetPix(api, image), RecognizeWork(progress, cancellationToken), cancellationToken);
     }
 
     /// <summary>Recognizes an image file on the thread pool (the file is read there too).</summary>
@@ -158,7 +159,8 @@ public sealed class OcrEngine : IDisposable
                                         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(path);
-        return RunAsync(api => SetImageReducing(api, ReadFile(path)), progress, cancellationToken);
+        return RunAsync(api => SetImageReducing(api, ReadFile(path)), RecognizeWork(progress, cancellationToken),
+                        cancellationToken);
     }
 
     /// <summary>Recognizes an encoded image on the thread pool (the stream is read there too).</summary>
@@ -170,7 +172,8 @@ public sealed class OcrEngine : IDisposable
                                         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(encodedImage);
-        return RunAsync(api => SetImageReducing(api, ReadStream(encodedImage)), progress, cancellationToken);
+        return RunAsync(api => SetImageReducing(api, ReadStream(encodedImage)), RecognizeWork(progress, cancellationToken),
+                        cancellationToken);
     }
 
     /// <summary>Recognizes raw pixels on the thread pool.</summary>
@@ -186,7 +189,119 @@ public sealed class OcrEngine : IDisposable
                                         IProgress<int>? progress = null, CancellationToken cancellationToken = default)
     {
         byte[] copy = CopyPixels(pixels.Span, height, stride);
-        return RunAsync(api => SetRaw(api, copy, width, height, bytesPerPixel, stride), progress, cancellationToken);
+        return RunAsync(api => SetRaw(api, copy, width, height, bytesPerPixel, stride),
+                        RecognizeWork(progress, cancellationToken), cancellationToken);
+    }
+
+    /// <summary>
+    /// Analyzes the layout of an image without recognizing the words (TessBaseApi.AnalyseLayout): the blocks, paragraphs
+    /// and lines with their boxes, types, polygons, orientation and baselines, in the coordinates of the image, much faster
+    /// than <see cref="Recognize(Pix)"/>.
+    /// </summary>
+    /// <remarks>
+    /// The page has the blocks and lines that <see cref="Recognize(Pix)"/> finds with the same options, but its
+    /// <see cref="OcrPage.Text"/> is empty, its lines have no words, an empty text and confidence 0, its mean confidence is
+    /// 0 and it has no outputs (<see cref="OcrOptions.Outputs"/> is not used). <see cref="OcrOptions.Region"/>,
+    /// <see cref="OcrOptions.SourceResolution"/>, <see cref="OcrOptions.WorkingResolution"/>,
+    /// <see cref="OcrOptions.CleanBackground"/> and <see cref="OcrOptions.ColumnReadingOrder"/> apply as in a recognition.
+    /// Some parts of the result depend on the recognition and can differ from those of <see cref="Recognize(Pix)"/>: the
+    /// paragraphs (by default Tesseract finds them again from the recognized text, here they come from the layout), the
+    /// lines that <see cref="OcrOptions.DropUnreliableLines"/> drops after the recognition (they are kept here), and the
+    /// boxes of lines, paragraphs and blocks where the recognition drops or changes the words they are made of.
+    /// <see cref="OcrLimits.PageTimeout"/> does not apply: the layout analysis has no deadline.
+    /// </remarks>
+    /// <param name="image">The image.</param>
+    /// <returns>The page without words.</returns>
+    /// <exception cref="OcrException">The layout analysis failed.</exception>
+    public OcrPage Analyze(Pix image)
+    {
+        ArgumentNullException.ThrowIfNull(image);
+        return RunSync(api => SetPix(api, image), AnalyzeWork);
+    }
+
+    /// <summary>Analyzes the layout of an image file without recognizing the words; see <see cref="Analyze(Pix)"/>.</summary>
+    /// <param name="path">The path.</param>
+    /// <returns>The page without words.</returns>
+    /// <exception cref="OcrException">The file is not an image, or the layout analysis failed.</exception>
+    /// <exception cref="OcrLimitExceededException">A limit of <see cref="OcrOptions.Limits"/> is exceeded.</exception>
+    public OcrPage Analyze(string path)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+        return RunSync(api => SetImageReducing(api, ReadFile(path)), AnalyzeWork);
+    }
+
+    /// <summary>Analyzes the layout of an encoded image without recognizing the words; see <see cref="Analyze(Pix)"/>.</summary>
+    /// <param name="encodedImage">The stream; it is read to the end.</param>
+    /// <returns>The page without words.</returns>
+    /// <exception cref="OcrException">The data is not an image, or the layout analysis failed.</exception>
+    public OcrPage Analyze(Stream encodedImage)
+    {
+        ArgumentNullException.ThrowIfNull(encodedImage);
+        return RunSync(api => SetImageReducing(api, ReadStream(encodedImage)), AnalyzeWork);
+    }
+
+    /// <summary>Analyzes the layout of raw pixels without recognizing the words; see <see cref="Analyze(Pix)"/>.</summary>
+    /// <param name="pixels">The pixels; they are copied.</param>
+    /// <param name="width">The width in pixels.</param>
+    /// <param name="height">The height in pixels.</param>
+    /// <param name="bytesPerPixel">1 for grey, 3 or 4 for color, 0 for a binary image with one bit per pixel.</param>
+    /// <param name="stride">The bytes per line.</param>
+    /// <returns>The page without words.</returns>
+    public OcrPage Analyze(ReadOnlySpan<byte> pixels, int width, int height, int bytesPerPixel, int stride)
+    {
+        byte[] copy = CopyPixels(pixels, height, stride);
+        return RunSync(api => SetRaw(api, copy, width, height, bytesPerPixel, stride), AnalyzeWork);
+    }
+
+    /// <summary>Analyzes the layout of an image on the thread pool; see <see cref="Analyze(Pix)"/>.</summary>
+    /// <param name="image">The image.</param>
+    /// <param name="cancellationToken">
+    /// Cancels the call before the layout analysis starts or after it ends (the analysis itself is not interrupted); the task
+    /// then throws <see cref="OperationCanceledException"/>.
+    /// </param>
+    /// <returns>The page without words.</returns>
+    public Task<OcrPage> AnalyzeAsync(Pix image, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(image);
+        return RunAsync(api => SetPix(api, image), AnalyzeWorkUntil(cancellationToken), cancellationToken);
+    }
+
+    /// <summary>Analyzes the layout of an image file on the thread pool (the file is read there too).</summary>
+    /// <param name="path">The path.</param>
+    /// <param name="cancellationToken">Cancels the call before the layout analysis starts or after it ends.</param>
+    /// <returns>The page without words.</returns>
+    public Task<OcrPage> AnalyzeAsync(string path, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+        return RunAsync(api => SetImageReducing(api, ReadFile(path)), AnalyzeWorkUntil(cancellationToken),
+                        cancellationToken);
+    }
+
+    /// <summary>Analyzes the layout of an encoded image on the thread pool (the stream is read there too).</summary>
+    /// <param name="encodedImage">The stream; it is read to the end.</param>
+    /// <param name="cancellationToken">Cancels the call before the layout analysis starts or after it ends.</param>
+    /// <returns>The page without words.</returns>
+    public Task<OcrPage> AnalyzeAsync(Stream encodedImage, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(encodedImage);
+        return RunAsync(api => SetImageReducing(api, ReadStream(encodedImage)), AnalyzeWorkUntil(cancellationToken),
+                        cancellationToken);
+    }
+
+    /// <summary>Analyzes the layout of raw pixels on the thread pool.</summary>
+    /// <param name="pixels">The pixels; they are copied before the call returns.</param>
+    /// <param name="width">The width in pixels.</param>
+    /// <param name="height">The height in pixels.</param>
+    /// <param name="bytesPerPixel">1 for grey, 3 or 4 for color, 0 for a binary image with one bit per pixel.</param>
+    /// <param name="stride">The bytes per line.</param>
+    /// <param name="cancellationToken">Cancels the call before the layout analysis starts or after it ends.</param>
+    /// <returns>The page without words.</returns>
+    public Task<OcrPage> AnalyzeAsync(ReadOnlyMemory<byte> pixels, int width, int height, int bytesPerPixel, int stride,
+                                      CancellationToken cancellationToken = default)
+    {
+        byte[] copy = CopyPixels(pixels.Span, height, stride);
+        return RunAsync(api => SetRaw(api, copy, width, height, bytesPerPixel, stride), AnalyzeWorkUntil(cancellationToken),
+                        cancellationToken);
     }
 
     /// <summary>
@@ -602,12 +717,15 @@ public sealed class OcrEngine : IDisposable
         Volatile.Write(ref busy_, 0);
     }
 
-    private OcrPage RunSync(Action<TessBaseApi> setImage)
+    // What a call does with the image once it is set: a recognition or the layout analysis alone.
+    private delegate OcrPage PageWork();
+
+    private OcrPage RunSync(Action<TessBaseApi> setImage, PageWork work)
     {
         Enter();
         try
         {
-            return Execute(setImage, null, CancellationToken.None);
+            return Execute(setImage, work, CancellationToken.None);
         }
         finally
         {
@@ -615,7 +733,7 @@ public sealed class OcrEngine : IDisposable
         }
     }
 
-    private Task<OcrPage> RunAsync(Action<TessBaseApi> setImage, IProgress<int>? progress, CancellationToken token)
+    private Task<OcrPage> RunAsync(Action<TessBaseApi> setImage, PageWork work, CancellationToken token)
     {
         try
         {
@@ -634,7 +752,7 @@ public sealed class OcrEngine : IDisposable
         {
             try
             {
-                return Execute(setImage, progress, token);
+                return Execute(setImage, work, token);
             }
             finally
             {
@@ -643,8 +761,9 @@ public sealed class OcrEngine : IDisposable
         });
     }
 
-    // The recognition of one image with the monitor for the token and the progress.
-    private OcrPage Execute(Action<TessBaseApi> setImage, IProgress<int>? progress, CancellationToken token)
+    // One call on one image: the image and the options that come with it are set, the work is done and the state is
+    // cleared.
+    private OcrPage Execute(Action<TessBaseApi> setImage, PageWork work, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
         try
@@ -658,51 +777,7 @@ public sealed class OcrEngine : IDisposable
             {
                 api_.SetRectangle(region.Left, region.Top, region.Width, region.Height);
             }
-            ETEXT_DESC? monitor = null;
-            int lastProgress = -1;
-            int timeout = limits_.PageTimeoutMilliseconds;
-            long started = Stopwatch.GetTimestamp();
-            if (progress != null || token.CanBeCanceled || timeout > 0)
-            {
-                monitor = new ETEXT_DESC();
-                if (timeout > 0)
-                {
-                    // The deadline of upstream: checked before every word, the rest of the words are given up.
-                    monitor.set_deadline_msecs(timeout);
-                }
-                if (token.CanBeCanceled)
-                {
-                    monitor.cancel = (_, _) => token.IsCancellationRequested;
-                }
-                if (progress != null)
-                {
-                    monitor.progress_callback = (value, _, _, _, _) =>
-                    {
-                        if (value != lastProgress)
-                        {
-                            lastProgress = value;
-                            progress.Report(value);
-                        }
-                        return true;
-                    };
-                }
-            }
-            int result = api_.Recognize(monitor);
-            token.ThrowIfCancellationRequested();
-            if (result < 0)
-            {
-                if (timeout > 0 && monitor != null && monitor.deadline_exceeded())
-                {
-                    throw new OcrLimitExceededException(OcrLimit.PageTimeout,
-                                                        (long)Stopwatch.GetElapsedTime(started).TotalMilliseconds, timeout);
-                }
-                throw new OcrException("Recognition failed.");
-            }
-            if (progress != null && lastProgress != 100)
-            {
-                progress.Report(100);
-            }
-            return OcrPageBuilder.Build(api_, options_, 0);
+            return work();
         }
         catch (TessErrorException exception)
         {
@@ -719,5 +794,81 @@ public sealed class OcrEngine : IDisposable
         {
             api_.Clear();
         }
+    }
+
+    // The layout analysis of the image that is set, without recognition.
+    private OcrPage AnalyzeWork()
+    {
+        if (api_.AnalyseLayoutForFacade(out PageIterator? layout) != 0)
+        {
+            throw new OcrException("The layout analysis failed.");
+        }
+        return OcrPageBuilder.BuildLayout(api_, layout);
+    }
+
+    // AnalyzeWork with the token checked after the analysis: the analysis has no monitor to stop it.
+    private PageWork AnalyzeWorkUntil(CancellationToken token)
+    {
+        return () =>
+        {
+            OcrPage page = AnalyzeWork();
+            token.ThrowIfCancellationRequested();
+            return page;
+        };
+    }
+
+    private PageWork RecognizeWork(IProgress<int>? progress, CancellationToken token)
+    {
+        return () => RecognizeImage(progress, token);
+    }
+
+    // The recognition of the image that is set, with the monitor for the token and the progress.
+    private OcrPage RecognizeImage(IProgress<int>? progress, CancellationToken token)
+    {
+        ETEXT_DESC? monitor = null;
+        int lastProgress = -1;
+        int timeout = limits_.PageTimeoutMilliseconds;
+        long started = Stopwatch.GetTimestamp();
+        if (progress != null || token.CanBeCanceled || timeout > 0)
+        {
+            monitor = new ETEXT_DESC();
+            if (timeout > 0)
+            {
+                // The deadline of upstream: checked before every word, the rest of the words are given up.
+                monitor.set_deadline_msecs(timeout);
+            }
+            if (token.CanBeCanceled)
+            {
+                monitor.cancel = (_, _) => token.IsCancellationRequested;
+            }
+            if (progress != null)
+            {
+                monitor.progress_callback = (value, _, _, _, _) =>
+                {
+                    if (value != lastProgress)
+                    {
+                        lastProgress = value;
+                        progress.Report(value);
+                    }
+                    return true;
+                };
+            }
+        }
+        int result = api_.Recognize(monitor);
+        token.ThrowIfCancellationRequested();
+        if (result < 0)
+        {
+            if (timeout > 0 && monitor != null && monitor.deadline_exceeded())
+            {
+                throw new OcrLimitExceededException(OcrLimit.PageTimeout,
+                                                    (long)Stopwatch.GetElapsedTime(started).TotalMilliseconds, timeout);
+            }
+            throw new OcrException("Recognition failed.");
+        }
+        if (progress != null && lastProgress != 100)
+        {
+            progress.Report(100);
+        }
+        return OcrPageBuilder.Build(api_, options_, 0);
     }
 }

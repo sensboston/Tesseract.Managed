@@ -23,12 +23,43 @@ public sealed partial class TessBaseApi
         {
             return null;
         }
-        page_res_ = new PAGE_RES(mergeSimilarWords, block_list_, null);
+        return NewLayoutIterator(mergeSimilarWords);
+    }
+
+    // The second half of AnalyseLayout: the results of the blocks that FindLines found, the paragraphs, and an iterator
+    // over them.
+    private PageIterator NewLayoutIterator(bool mergeSimilarWords)
+    {
+        page_res_ = new PAGE_RES(mergeSimilarWords, block_list_!, null);
         DetectParagraphs(false);
         PageIterator iterator = new PageIterator(page_res_, tesseract_!, thresholder_!.GetScaleFactor(),
                                 thresholder_.GetScaledYResolution(), rect_left_, rect_top_, rect_width_, rect_height_);
         iterator.reduction_ = thresholder_.Reduction;
         return iterator;
+    }
+
+    // Not in upstream (OcrEngine.Analyze): AnalyseLayout that tells a failure of the layout analysis (-1) from a page
+    // without blocks (0 and a null iterator), and that puts the text blocks in the order of OcrOptions.ColumnReadingOrder
+    // as Recognize does. The filter of OcrOptions.DropUnreliableLines needs the confidences of the recognition and is
+    // not applied.
+    internal int AnalyseLayoutForFacade(out PageIterator? iterator)
+    {
+        iterator = null;
+        if (FindLines() != 0)
+        {
+            return -1;
+        }
+        if (block_list_!.Empty())
+        {
+            return 0;
+        }
+        iterator = NewLayoutIterator(false);
+        if (columnReadingOrder_)
+        {
+            ColumnOrder.Apply(page_res_!);
+            iterator.Begin();
+        }
+        return 0;
     }
 
     /// <summary>Mirrors TessBaseAPI::GetTextDirection.</summary>

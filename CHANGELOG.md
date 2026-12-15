@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.1.0
+
+- `OcrEngine.Analyze` and `AnalyzeAsync` (Pix, file, stream, raw pixels) and `OcrEnginePool.AnalyzeAsync`: the layout
+  analysis alone (`TessBaseAPI::AnalyseLayout`), without word recognition. The page has the blocks, paragraphs and lines
+  with their boxes, types, polygons, orientation and baselines, in the same coordinates as `Recognize` with the same
+  options (`Region`, `WorkingResolution`, `CleanBackground`, `ColumnReadingOrder`); the lines have no words and no text.
+  About three times faster than `Recognize` on a full page.
+
 ## 1.0.0
 
 First release.

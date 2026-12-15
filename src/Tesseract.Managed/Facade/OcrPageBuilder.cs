@@ -1,4 +1,5 @@
-// The .NET facade (layer 2, M5.6 step B): makes an OcrPage from a recognized TessBaseApi. No counterpart in upstream.
+// The .NET facade (layer 2, M5.6 step B): makes an OcrPage from a recognized TessBaseApi, or from the layout analysis
+// alone. No counterpart in upstream.
 // It uses the public layer 1 API only (ResultIterator, ChoiceIterator, the getters and the renderers); there is no OCR
 // logic here. The walk over the iterator follows the loop of the hOCR renderer (hocrrenderer.cpp).
 using System;
@@ -28,7 +29,7 @@ internal static class OcrPageBuilder
         byte[]? pdf = (outputs & OcrOutputs.Pdf) != 0 ? BuildPdf(api) : null;
         // The tree comes after the outputs: a ChoiceIterator removes the spaces from the choices of the word (as upstream does),
         // which the hOCR renderer would then show, so the outputs are made from the results as Recognize left them.
-        IReadOnlyList<OcrBlock> blocks = BuildBlocks(api, options.SymbolChoices);
+        IReadOnlyList<OcrBlock> blocks = BuildBlocks(api.GetIterator(), false, options.SymbolChoices);
         return new OcrPage(text, meanConfidence, blocks, width, height, api.GetSourceYResolution())
         {
             Hocr = hocr,
@@ -37,6 +38,17 @@ internal static class OcrPageBuilder
             PageXml = pageXml,
             Pdf = pdf,
         };
+    }
+
+    // The page after a successful layout analysis (TessBaseApi.AnalyseLayout): the blocks, paragraphs and lines of the
+    // same walk as Build, without words, text, confidences or outputs. layout is null for a page without blocks.
+    internal static OcrPage BuildLayout(TessBaseApi api, PageIterator? layout)
+    {
+        Pix? input = api.GetInputImage();
+        int width = input == null ? 0 : input.Width;
+        int height = input == null ? 0 : input.Height;
+        IReadOnlyList<OcrBlock> blocks = BuildBlocks(layout, true, false);
+        return new OcrPage(string.Empty, 0f, blocks, width, height, api.GetSourceYResolution());
     }
 
     // A searchable PDF of the image that the engine has, made by the layer 1 renderer.
@@ -56,7 +68,7 @@ internal static class OcrPageBuilder
         return bytes == null ? string.Empty : Encoding.UTF8.GetString(bytes);
     }
 
-    private static OcrRect Box(ResultIterator it, PageIteratorLevel level)
+    private static OcrRect Box(PageIterator it, PageIteratorLevel level)
     {
         it.BoundingBox(level, out int left, out int top, out int right, out int bottom);
         return new OcrRect(left, top, right - left, bottom - top);
@@ -69,6 +81,9 @@ internal static class OcrPageBuilder
         internal OcrBaseline Baseline;
         internal float Confidence;
         internal readonly List<OcrWord> Words = new List<OcrWord>();
+
+        // The line has a word; in the layout alone the words are counted but not read.
+        internal bool HasWords;
     }
 
     private sealed class ParagraphState
@@ -91,11 +106,12 @@ internal static class OcrPageBuilder
         internal readonly List<OcrParagraph> Paragraphs = new List<OcrParagraph>();
     }
 
-    // The tree of the page, from a ResultIterator that starts at the first block.
-    private static IReadOnlyList<OcrBlock> BuildBlocks(TessBaseApi api, bool symbolChoices)
+    // The tree of the page, from an iterator that starts at the first block: the ResultIterator of a recognition, or with
+    // layoutOnly the PageIterator of the layout analysis, whose lines get no words (the same lines and blocks are kept: a
+    // line without words is dropped and a text block without words is skipped in both cases).
+    private static IReadOnlyList<OcrBlock> BuildBlocks(PageIterator? it, bool layoutOnly, bool symbolChoices)
     {
         var blocks = new List<OcrBlock>();
-        ResultIterator? it = api.GetIterator();
         if (it == null)
         {
             return blocks;
@@ -133,13 +149,23 @@ internal static class OcrPageBuilder
             if (it.IsAtBeginningOf(PageIteratorLevel.RIL_TEXTLINE))
             {
                 CloseLine(paragraph, ref line);
-                line = StartLine(it);
+                line = layoutOnly ? StartLayoutLine(it) : StartLine((ResultIterator)it);
             }
             bool lastWordInLine = it.IsAtFinalElement(PageIteratorLevel.RIL_TEXTLINE, PageIteratorLevel.RIL_WORD);
             bool lastWordInParagraph = it.IsAtFinalElement(PageIteratorLevel.RIL_PARA, PageIteratorLevel.RIL_WORD);
             bool lastWordInBlock = it.IsAtFinalElement(PageIteratorLevel.RIL_BLOCK, PageIteratorLevel.RIL_WORD);
-            OcrWord word = ReadWord(it, symbolChoices);
-            line?.Words.Add(word);
+            if (layoutOnly)
+            {
+                it.Next(PageIteratorLevel.RIL_WORD);
+            }
+            else
+            {
+                line?.Words.Add(ReadWord((ResultIterator)it, symbolChoices));
+            }
+            if (line != null)
+            {
+                line.HasWords = true;
+            }
             if (lastWordInLine)
             {
                 CloseLine(paragraph, ref line);
@@ -174,7 +200,7 @@ internal static class OcrPageBuilder
         }
     }
 
-    private static BlockState StartBlock(ResultIterator it, PolyBlockType type, PageIteratorLevel boxLevel)
+    private static BlockState StartBlock(PageIterator it, PolyBlockType type, PageIteratorLevel boxLevel)
     {
         var state = new BlockState { Type = type, Bounds = Box(it, boxLevel) };
         Pta? polygon = it.BlockPolygon();
@@ -197,7 +223,7 @@ internal static class OcrPageBuilder
         return state;
     }
 
-    private static ParagraphState StartParagraph(ResultIterator it)
+    private static ParagraphState StartParagraph(PageIterator it)
     {
         it.ParagraphInfo(out ParagraphJustification justification, out bool isListItem, out _, out _);
         return new ParagraphState
@@ -211,20 +237,22 @@ internal static class OcrPageBuilder
     private static LineState StartLine(ResultIterator it)
     {
         string text = Utf8(it.GetUTF8Text(PageIteratorLevel.RIL_TEXTLINE));
+        LineState line = StartLayoutLine(it);
         // The text of a line ends with the line break, and with a second one at the end of a paragraph.
-        text = text.TrimEnd('\n');
+        line.Text = text.TrimEnd('\n');
+        line.Confidence = it.Confidence(PageIteratorLevel.RIL_TEXTLINE);
+        return line;
+    }
+
+    // A line with its box and baseline only: no text, confidence 0.
+    private static LineState StartLayoutLine(PageIterator it)
+    {
         OcrBaseline baseline = default;
         if (it.Baseline(PageIteratorLevel.RIL_TEXTLINE, out int x1, out int y1, out int x2, out int y2))
         {
             baseline = new OcrBaseline(new OcrPoint(x1, y1), new OcrPoint(x2, y2));
         }
-        return new LineState
-        {
-            Text = text,
-            Bounds = Box(it, PageIteratorLevel.RIL_TEXTLINE),
-            Baseline = baseline,
-            Confidence = it.Confidence(PageIteratorLevel.RIL_TEXTLINE),
-        };
+        return new LineState { Bounds = Box(it, PageIteratorLevel.RIL_TEXTLINE), Baseline = baseline };
     }
 
     // The word at the iterator; the iterator moves to the first symbol of the next word.
@@ -277,7 +305,7 @@ internal static class OcrPageBuilder
 
     private static void CloseLine(ParagraphState? paragraph, ref LineState? line)
     {
-        if (line != null && paragraph != null && line.Words.Count != 0)
+        if (line != null && paragraph != null && line.HasWords)
         {
             paragraph.Lines.Add(new OcrLine(line.Text, line.Bounds, line.Baseline, line.Confidence,
                                             line.Words.AsReadOnly()));

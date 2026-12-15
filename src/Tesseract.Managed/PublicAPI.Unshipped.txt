@@ -180,6 +180,14 @@ Tesseract.OcrBlock.Type.init -> void
 Tesseract.OcrEngine
 Tesseract.OcrEngine.Dispose() -> void
 Tesseract.OcrEngine.OcrEngine(Tesseract.OcrModel! model, Tesseract.OcrOptions? options = null) -> void
+Tesseract.OcrEngine.Analyze(Leptonica.Pix! image) -> Tesseract.OcrPage!
+Tesseract.OcrEngine.Analyze(string! path) -> Tesseract.OcrPage!
+Tesseract.OcrEngine.Analyze(System.IO.Stream! encodedImage) -> Tesseract.OcrPage!
+Tesseract.OcrEngine.Analyze(System.ReadOnlySpan<byte> pixels, int width, int height, int bytesPerPixel, int stride) -> Tesseract.OcrPage!
+Tesseract.OcrEngine.AnalyzeAsync(Leptonica.Pix! image, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Tesseract.OcrPage!>!
+Tesseract.OcrEngine.AnalyzeAsync(string! path, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Tesseract.OcrPage!>!
+Tesseract.OcrEngine.AnalyzeAsync(System.IO.Stream! encodedImage, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Tesseract.OcrPage!>!
+Tesseract.OcrEngine.AnalyzeAsync(System.ReadOnlyMemory<byte> pixels, int width, int height, int bytesPerPixel, int stride, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Tesseract.OcrPage!>!
 Tesseract.OcrEngine.Recognize(Leptonica.Pix! image) -> Tesseract.OcrPage!
 Tesseract.OcrEngine.Recognize(string! path) -> Tesseract.OcrPage!
 Tesseract.OcrEngine.Recognize(System.IO.Stream! encodedImage) -> Tesseract.OcrPage!
@@ -199,6 +207,10 @@ Tesseract.OcrEnginePool
 Tesseract.OcrEnginePool.Dispose() -> void
 Tesseract.OcrEnginePool.MaxDegreeOfParallelism.get -> int
 Tesseract.OcrEnginePool.OcrEnginePool(Tesseract.OcrModel! model, Tesseract.OcrOptions? options = null, int maxDegreeOfParallelism = 0) -> void
+Tesseract.OcrEnginePool.AnalyzeAsync(Leptonica.Pix! image, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Tesseract.OcrPage!>!
+Tesseract.OcrEnginePool.AnalyzeAsync(string! path, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Tesseract.OcrPage!>!
+Tesseract.OcrEnginePool.AnalyzeAsync(System.IO.Stream! encodedImage, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Tesseract.OcrPage!>!
+Tesseract.OcrEnginePool.AnalyzeAsync(System.ReadOnlyMemory<byte> pixels, int width, int height, int bytesPerPixel, int stride, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Tesseract.OcrPage!>!
 Tesseract.OcrEnginePool.RecognizeAsync(Leptonica.Pix! image, System.IProgress<int>? progress = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Tesseract.OcrPage!>!
 Tesseract.OcrEnginePool.RecognizeAsync(string! path, System.IProgress<int>? progress = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Tesseract.OcrPage!>!
 Tesseract.OcrEnginePool.RecognizeAsync(System.IO.Stream! encodedImage, System.IProgress<int>? progress = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Tesseract.OcrPage!>!

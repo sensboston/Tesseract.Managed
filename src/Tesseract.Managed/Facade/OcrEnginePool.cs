@@ -106,6 +106,52 @@ public sealed class OcrEnginePool : IDisposable
             cancellationToken);
     }
 
+    /// <summary>Analyzes the layout of an image on an engine of the pool, without recognizing the words; see <see cref="OcrEngine.Analyze(Pix)"/>.</summary>
+    /// <param name="image">The image.</param>
+    /// <param name="cancellationToken">Cancels the wait for an engine, and the call before the analysis starts or after it ends.</param>
+    /// <returns>The page without words.</returns>
+    public Task<OcrPage> AnalyzeAsync(Pix image, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(image);
+        return WithEngineAsync(engine => engine.AnalyzeAsync(image, cancellationToken), cancellationToken);
+    }
+
+    /// <summary>Analyzes the layout of an image file on an engine of the pool, without recognizing the words.</summary>
+    /// <param name="path">The path.</param>
+    /// <param name="cancellationToken">Cancels the wait for an engine, and the call before the analysis starts or after it ends.</param>
+    /// <returns>The page without words.</returns>
+    public Task<OcrPage> AnalyzeAsync(string path, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+        return WithEngineAsync(engine => engine.AnalyzeAsync(path, cancellationToken), cancellationToken);
+    }
+
+    /// <summary>Analyzes the layout of an encoded image on an engine of the pool, without recognizing the words.</summary>
+    /// <param name="encodedImage">The stream; it is read to the end when an engine is free.</param>
+    /// <param name="cancellationToken">Cancels the wait for an engine, and the call before the analysis starts or after it ends.</param>
+    /// <returns>The page without words.</returns>
+    public Task<OcrPage> AnalyzeAsync(Stream encodedImage, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(encodedImage);
+        return WithEngineAsync(engine => engine.AnalyzeAsync(encodedImage, cancellationToken), cancellationToken);
+    }
+
+    /// <summary>Analyzes the layout of raw pixels on an engine of the pool, without recognizing the words.</summary>
+    /// <param name="pixels">The pixels; they are copied before the call returns.</param>
+    /// <param name="width">The width in pixels.</param>
+    /// <param name="height">The height in pixels.</param>
+    /// <param name="bytesPerPixel">1 for grey, 3 or 4 for color, 0 for a binary image with one bit per pixel.</param>
+    /// <param name="stride">The bytes per line.</param>
+    /// <param name="cancellationToken">Cancels the wait for an engine, and the call before the analysis starts or after it ends.</param>
+    /// <returns>The page without words.</returns>
+    public Task<OcrPage> AnalyzeAsync(ReadOnlyMemory<byte> pixels, int width, int height, int bytesPerPixel, int stride,
+                                      CancellationToken cancellationToken = default)
+    {
+        byte[] copy = pixels.ToArray();
+        return WithEngineAsync(
+            engine => engine.AnalyzeAsync(copy, width, height, bytesPerPixel, stride, cancellationToken), cancellationToken);
+    }
+
     /// <summary>
     /// Recognizes many image files, up to <see cref="MaxDegreeOfParallelism"/> at the same time. The files are taken from
     /// the sequence as the pages are consumed.

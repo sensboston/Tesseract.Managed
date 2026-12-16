@@ -22,7 +22,7 @@ SETS="$SCRIPT_DIR/sets.tsv"
 PROJECT="$SCRIPT_DIR/package/ModelPackage.csproj"
 TARGETS="$SCRIPT_DIR/package/Model.targets"
 ICON="$REPO_ROOT/src/Tesseract.Managed/icon.png"
-VERSION="${MODELS_VERSION:-4.1.0}"
+VERSION="${MODELS_VERSION:-4.1.1}"
 PREFIX="Tesseract.Managed.Models"
 URL="https://github.com/sensboston/Tesseract.Managed"
 
@@ -99,7 +99,13 @@ pack() {
     echo '  </metadata>'
     echo '  <files>'
     if [[ "$models" == 1 ]]; then
-      echo '    <file src="tessdata/**/*.traineddata" target="" />'
+      # Each model named with its folder: NuGet expands "tessdata/**" differently on Windows and Linux, and 4.1.0, packed
+      # on Linux, put the variant folders at the root (fast/, best/), where Model.targets does not look.
+      local model variant
+      while IFS= read -r model; do
+        variant="$(basename "$(dirname "$model")")"
+        echo "    <file src=\"tessdata/$variant/$(basename "$model")\" target=\"tessdata/$variant\" />"
+      done < <(find "$stage/tessdata" -name '*.traineddata' | sort)
       echo "    <file src=\"buildTransitive/$id.targets\" target=\"buildTransitive\" />"
     fi
     echo '    <file src="icon.png" target="" />'
@@ -111,7 +117,22 @@ pack() {
     -p:NuspecFile="$(native "$stage/$id.nuspec")" -p:NuspecBasePath="$(native "$stage")" \
     -p:BaseIntermediateOutputPath="$(native "$WORK/obj/$id")/" >/dev/null \
     || die "dotnet pack failed for $id"
+  [[ "$models" == 1 ]] && check_layout "$OUT/$id.$VERSION.nupkg" "$stage"
   log "packed $id $VERSION"
+}
+
+# The package holds every model of the stage at tessdata/<variant>/, the path Model.targets copies from, and no model
+# anywhere else: a package that would copy nothing is not published.
+check_layout() {
+  local package="$1" stage="$2" entries model rel
+  entries="$(unzip -Z1 "$package")" || die "cannot list $package"
+  while IFS= read -r model; do
+    rel="tessdata/${model#"$stage/tessdata/"}"
+    grep -qx "$rel" <<< "$entries" || die "$(basename "$package") lacks $rel"
+  done < <(find "$stage/tessdata" -name '*.traineddata')
+  if grep '\.traineddata$' <<< "$entries" | grep -qv '^tessdata/\(fast\|best\)/'; then
+    die "$(basename "$package") has models outside tessdata/fast and tessdata/best"
+  fi
 }
 
 native() { if command -v cygpath >/dev/null 2>&1; then cygpath -m "$1"; else echo "$1"; fi; }

@@ -1,5 +1,12 @@
 # Changelog
 
+## Models 4.1.1
+
+- The model packages (`Tesseract.Managed.Models.<code>`) copy their models again. 4.1.0, packed on Linux, held them at
+  `fast/` and `best/` instead of `tessdata/fast` and `tessdata/best`, where their targets look, so an application got no
+  model from them; the models themselves are the same. The packing names every model file with its folder and checks the
+  layout of each package before it is published.
+
 ## 1.2.0
 
 - The raw pixel calls (`OcrEngine.Recognize`, `RecognizeAsync`, `Analyze`, `AnalyzeAsync`, `OcrEnginePool.RecognizeAsync`,
